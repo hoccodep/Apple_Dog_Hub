@@ -39,6 +39,203 @@ function ElevateIdentity()
 end
 ElevateIdentity()
 
+-- [DeltaCompat] Lop tuong thich Delta Executor (Android/iOS/PC) & cac executor thieu ham UNC/CoreGui/VIM
+do
+	local env = (type(getgenv) == "function" and getgenv()) or _G
+	local dbg = type(debug) == "table" and debug or {}
+
+	-- 1. Dong bo hai chieu debug <-> getgenv ma khong ghi de nil len ham dang co
+	local dbgAliases = { "getupvalue", "getupvalues", "setupvalue", "getinfo", "getconstant", "getconstants", "setconstant", "getprotos", "getstack" }
+	for _, fnName in ipairs(dbgAliases) do
+		local fn = env[fnName] or dbg[fnName]
+		if type(fn) == "function" then
+			env[fnName] = fn
+		end
+	end
+	if type(env.islclosure) ~= "function" then
+		env.islclosure = function(fn)
+			if type(fn) ~= "function" then return false end
+			if type(env.iscclosure) == "function" then return not env.iscclosure(fn) end
+			return true
+		end
+	end
+	if type(env.newcclosure) ~= "function" then
+		env.newcclosure = function(fn) return fn end
+	end
+	if type(env.setreadonly) ~= "function" then
+		if type(env.make_readonly) == "function" and type(env.make_writeable) == "function" then
+			env.setreadonly = function(t, ro)
+				if ro then env.make_readonly(t) else env.make_writeable(t) end
+			end
+		elseif type(env.make_writeable) == "function" then
+			env.setreadonly = function(t, ro)
+				if not ro then env.make_writeable(t) end
+			end
+		end
+	end
+
+	-- 2. Giai quyet Request / HttpGet (ho tro Delta Android/PC + fallback request)
+	local function resolveReqFn()
+		local rq = env.ExploitReq
+			or (syn and syn.request)
+			or http_request
+			or (http and http.request)
+			or request
+			or requests
+		if type(rq) == "function" then
+			env.ExploitReq = rq
+			env.request = env.request or rq
+			env.http_request = env.http_request or rq
+		end
+		return rq
+	end
+	resolveReqFn()
+
+	env.__BananaHttpGet = function(url)
+		local ok, body = pcall(function()
+			return game:HttpGet(url)
+		end)
+		if ok and type(body) == "string" and #body > 0 then
+			return body
+		end
+		local rq = resolveReqFn()
+		if type(rq) == "function" then
+			local okR, resp = pcall(rq, { Url = url, Method = "GET" })
+			if okR and type(resp) == "table" and type(resp.Body) == "string" and #resp.Body > 0 then
+				return resp.Body
+			end
+		end
+		return nil
+	end
+
+	-- 3. Resolve UI root an toan (gethui() -> CoreGui -> PlayerGui) cho Delta khong bi loi capability
+	env.__BananaGetGuiRoot = function()
+		if type(env.gethui) == "function" then
+			local okH, hui = pcall(env.gethui)
+			if okH and typeof(hui) == "Instance" then
+				return hui
+			end
+		elseif type(gethui) == "function" then
+			local okH, hui = pcall(gethui)
+			if okH and typeof(hui) == "Instance" then
+				return hui
+			end
+		end
+		local okC, cg = pcall(function() return game:GetService("CoreGui") end)
+		if okC and typeof(cg) == "Instance" then
+			return cg
+		end
+		local okP, lp = pcall(function() return game:GetService("Players").LocalPlayer end)
+		return okP and lp and lp:FindFirstChild("PlayerGui") or nil
+	end
+
+	env.__BananaGetAllGuiRoots = function()
+		local roots, seen = {}, {}
+		local function addRoot(r)
+			if typeof(r) == "Instance" and not seen[r] then
+				seen[r] = true
+				table.insert(roots, r)
+			end
+		end
+		if type(env.gethui) == "function" then
+			local okH, hui = pcall(env.gethui)
+			if okH then addRoot(hui) end
+		elseif type(gethui) == "function" then
+			local okH, hui = pcall(gethui)
+			if okH then addRoot(hui) end
+		end
+		local okC, cg = pcall(function() return game:GetService("CoreGui") end)
+		if okC then addRoot(cg) end
+		local okP, lp = pcall(function() return game:GetService("Players").LocalPlayer end)
+		if okP and lp then addRoot(lp:FindFirstChild("PlayerGui")) end
+		return roots
+	end
+
+	env.__BananaFindMenuGui = function()
+		if env.__BananaMenuGui and env.__BananaMenuGui.Parent then
+			return env.__BananaMenuGui
+		end
+		for _, root in ipairs(env.__BananaGetAllGuiRoots()) do
+			local ok, list = pcall(root.GetChildren, root)
+			if ok and type(list) == "table" then
+				for _, v in ipairs(list) do
+					if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Nousigi") or v.Name:find("Banana") or v.Name:find("Cat") or v:FindFirstChild("Main", true)) then
+						env.__BananaMenuGui = v
+						return v
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	-- 4. Safe VirtualInputManager / VirtualUser / getconnections / fireproximityprompt / Drawing / clipboard
+	local cachedVIM, checkedVIM = nil, false
+	env.__BananaGetVIM = function()
+		if not checkedVIM then
+			checkedVIM = true
+			local ok, svc = pcall(function() return game:GetService("VirtualInputManager") end)
+			if ok and svc then cachedVIM = svc end
+		end
+		return cachedVIM
+	end
+
+	env.__BananaSafeFireConnections = function(signal)
+		if not signal or type(env.getconnections) ~= "function" then
+			return false
+		end
+		local okC, conns = pcall(env.getconnections, signal)
+		if not okC or type(conns) ~= "table" then
+			return false
+		end
+		local fired = false
+		for _, c in ipairs(conns) do
+			local okF = pcall(function()
+				if c.Fire then
+					c:Fire()
+				elseif type(c.Function) == "function" then
+					c.Function()
+				end
+			end)
+			if okF then fired = true end
+		end
+		return fired
+	end
+
+	if type(env.fireproximityprompt) ~= "function" then
+		env.fireproximityprompt = function(pp, holdDur)
+			if typeof(pp) ~= "Instance" or not pp:IsA("ProximityPrompt") then return end
+			pcall(function()
+				pp:InputHoldBegin()
+				task.wait(math.clamp(tonumber(holdDur) or pp.HoldDuration or 0.05, 0.02, 0.5))
+				pp:InputHoldEnd()
+			end)
+		end
+	end
+
+	if env.Drawing == nil then
+		env.Drawing = {
+			new = function()
+				local stub = { Visible = false, TextBounds = Vector2.new(0, 0), Remove = function() end, Destroy = function() end }
+				return setmetatable(stub, { __newindex = rawset })
+			end,
+		}
+	end
+
+	if type(env.setclipboard) ~= "function" then
+		env.setclipboard = env.toclipboard or function() end
+	end
+
+	env.__BananaSafeRequire = function(getter)
+		local ok, mod = pcall(function()
+			local inst = type(getter) == "function" and getter() or getter
+			if inst then return require(inst) end
+			return nil
+		end)
+		return ok and mod or nil
+	end
+end
+
 getgenv().__BF_TELEPORTING = false
 local __streamOrig = {}
 pcall(function()
@@ -692,10 +889,14 @@ function SaveSettings(b, t, A)
 	elseif b ~= nil then
 		Settings[b] = t
 	end
-	if not isfolder(FolderName) then
-		makefolder(FolderName)
-	end
-	writefile(FolderName .. "/" .. SaveFileName, HttpService:JSONEncode(Settings))
+	pcall(function()
+		if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(FolderName) then
+			makefolder(FolderName)
+		end
+		if type(writefile) == "function" then
+			writefile(FolderName .. "/" .. SaveFileName, HttpService:JSONEncode(Settings))
+		end
+	end)
 end
 if getgenv().Config then
 	Settings = getgenv().Config
@@ -703,8 +904,11 @@ if getgenv().Config then
 end
 function ReadSetting(tries)
 	tries = tries or 0
+	if type(readfile) ~= "function" then
+		return {}
+	end
 	local b, t = pcall(function()
-		if not isfolder(FolderName) then
+		if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(FolderName) then
 			makefolder(FolderName)
 		end
 		return HttpService:JSONDecode(readfile(FolderName .. "/" .. SaveFileName))
@@ -712,7 +916,7 @@ function ReadSetting(tries)
 	if b and type(t) == "table" then
 		return t
 	else
-		if tries >= 3 then
+		if tries >= 2 then
 			return {}
 		end
 		SaveSettings()
@@ -773,9 +977,12 @@ function EnsureAllTrueDefaults(b, t)
 		end
 	end
 end
-repeat
-	wait()
-until game:FindFirstChild("CoreGui")
+do
+	local guiWaitStart = tick()
+	repeat
+		wait()
+	until (__BananaGetGuiRoot and __BananaGetGuiRoot() ~= nil) or game:FindFirstChild("CoreGui") or tick() - guiWaitStart > 8
+end
 repeat
 	wait()
 until not game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("LoadingScreen")
@@ -783,13 +990,19 @@ repeat
 	wait()
 until game:IsLoaded() and (game.Players.LocalPlayer:FindFirstChild("DataLoaded"))
 function FireButton(b)
-	b.Selectable = true
-	game:GetService("GuiService").SelectedObject = b
-	game:GetService("VirtualInputManager"):SendKeyEvent(true, "Return", false, b)
-	game:GetService("VirtualInputManager"):SendKeyEvent(false, "Return", false, b)
-	b.Activated:Connect(function()
-		game:GetService("GuiService").SelectedObject = nil
-	end)
+	if not b then return end
+	if not __BananaSafeFireConnections(b.Activated) and not __BananaSafeFireConnections(b.MouseButton1Click) then
+		pcall(function()
+			local vim = __BananaGetVIM and __BananaGetVIM() or game:GetService("VirtualInputManager")
+			b.Selectable = true
+			game:GetService("GuiService").SelectedObject = b
+			vim:SendKeyEvent(true, "Return", false, b)
+			vim:SendKeyEvent(false, "Return", false, b)
+			b.Activated:Connect(function()
+				game:GetService("GuiService").SelectedObject = nil
+			end)
+		end)
+	end
 end
 local function HasTeam()
 	local t = game:GetService("Players").LocalPlayer.Team
@@ -838,9 +1051,12 @@ end
 repeat
 	wait()
 until game:IsLoaded() and game.Players.LocalPlayer
-repeat
-	wait()
-until game:FindFirstChild("CoreGui")
+do
+	local guiWaitStart2 = tick()
+	repeat
+		wait()
+	until (__BananaGetGuiRoot and __BananaGetGuiRoot() ~= nil) or game:FindFirstChild("CoreGui") or tick() - guiWaitStart2 > 8
+end
 getgenv().ExploitReq = (syn and syn.request)
 	or (identifyexecutor and identifyexecutor() == "Fluxus" and request)
 	or http_request
@@ -882,10 +1098,11 @@ getgenv().__BananaShutdown = function()
 			getgenv().__BananaMenuGui:Destroy()
 		end
 		getgenv().__BananaMenuGui = nil
-		local cg = game:GetService("CoreGui")
-		for _, v in ipairs(cg:GetChildren()) do
-			if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Banana") or v.Name:find("Cat") or v.Name:find("Nousigi") or v:FindFirstChild("Main", true)) then
-				v:Destroy()
+		for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
+			for _, v in ipairs(cg:GetChildren()) do
+				if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Banana") or v.Name:find("Cat") or v.Name:find("Nousigi") or v:FindFirstChild("Main", true)) then
+					v:Destroy()
+				end
 			end
 		end
 	end)
@@ -896,19 +1113,23 @@ getgenv().CheckPlaceId2 = game.PlaceId == 4442272183 and 4442272183 or 790917032
 getgenv().CheckPlaceId3 = game.PlaceId == 2753915549 and 2753915549 or 85211729168715
 getgenv().LoadScript = true
 local t = game.Players.LocalPlayer
-getgenv().getupvalue = debug.getupvalue
-getgenv().getupvalues = debug.getupvalues
+getgenv().getupvalue = getgenv().getupvalue or (type(debug) == "table" and debug.getupvalue)
+getgenv().getupvalues = getgenv().getupvalues or (type(debug) == "table" and debug.getupvalues)
 wOrigin = game:GetService("Workspace"):WaitForChild("_WorldOrigin")
 CommF = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("CommF_")
-vu = game:GetService("VirtualUser")
-game:GetService("Players").LocalPlayer.Idled:connect(function()
-	vu:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
-	wait(1)
-	vu:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+pcall(function()
+	vu = game:GetService("VirtualUser")
+	game:GetService("Players").LocalPlayer.Idled:connect(function()
+		pcall(function()
+			vu:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+			wait(1)
+			vu:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+		end)
+	end)
 end)
 getgenv().TopiTranslator = (function()
 	local HttpService = game:GetService("HttpService")
-	local CoreGui = game:GetService("CoreGui")
+	local CoreGui = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("CoreGui")
 
 	local BASE = "https://raw.githubusercontent.com/46ggihut-beep/topi-lang/main/lang/"
 	local CACHE_DIR = "Banana Cat Hub/lang"
@@ -1029,19 +1250,25 @@ getgenv().TopiTranslator = (function()
 
 	local started = false
 	local function ensureAttached()
-		for _, n in ipairs(GUI_NAMES) do
-			local g = CoreGui:FindFirstChild(n)
-			if g then
-				attach(g)
+		for _, root in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or { CoreGui }) do
+			for _, n in ipairs(GUI_NAMES) do
+				local okF, g = pcall(root.FindFirstChild, root, n)
+				if okF and g then
+					attach(g)
+				end
 			end
 		end
 		if not started then
 			started = true
-			CoreGui.ChildAdded:Connect(function(c)
-				if table.find(GUI_NAMES, c.Name) then
-					task.defer(attach, c)
-				end
-			end)
+			for _, root in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or { CoreGui }) do
+				pcall(function()
+					root.ChildAdded:Connect(function(c)
+						if table.find(GUI_NAMES, c.Name) then
+							task.defer(attach, c)
+						end
+					end)
+				end)
+			end
 		end
 	end
 
@@ -1206,37 +1433,53 @@ getgenv().TopiTranslator = (function()
 end)()
 local _uiCachePath = "Banana Cat Hub/_ui_lib_cache.lua"
 local _uiSrc = nil
-if type(isfile) == "function" and type(readfile) == "function" and isfile(_uiCachePath) then
-	local okR, raw = pcall(readfile, _uiCachePath)
-	if okR and type(raw) == "string" and #raw > 1000 then
-		_uiSrc = raw
+local _uiFn = nil
+if type(isfile) == "function" and type(readfile) == "function" then
+	local okHas, hasCache = pcall(isfile, _uiCachePath)
+	if okHas and hasCache then
+		local okR, raw = pcall(readfile, _uiCachePath)
+		if okR and type(raw) == "string" and #raw > 1000 then
+			local compiled = loadstring(raw)
+			if type(compiled) == "function" then
+				_uiSrc = raw
+				_uiFn = compiled
+			end
+		end
 	end
 end
-if not _uiSrc then
-	_uiSrc = game:HttpGet("https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua")
-	pcall(function()
-		if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("Banana Cat Hub") then
-			makefolder("Banana Cat Hub")
-		end
-		if type(writefile) == "function" and type(_uiSrc) == "string" and #_uiSrc > 1000 then
-			writefile(_uiCachePath, _uiSrc)
-		end
-	end)
-else
-	task.spawn(function()
-		local okF, fresh = pcall(function()
-			return game:HttpGet("https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua")
-		end)
-		if okF and type(fresh) == "string" and #fresh > 1000 and fresh ~= _uiSrc then
+if not _uiFn then
+	local uiUrl = "https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua"
+	_uiSrc = __BananaHttpGet and __BananaHttpGet(uiUrl) or game:HttpGet(uiUrl)
+	if type(_uiSrc) == "string" and #_uiSrc > 1000 then
+		local compiled = loadstring(_uiSrc)
+		if type(compiled) == "function" then
+			_uiFn = compiled
 			pcall(function()
+				if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("Banana Cat Hub") then
+					makefolder("Banana Cat Hub")
+				end
 				if type(writefile) == "function" then
-					writefile(_uiCachePath, fresh)
+					writefile(_uiCachePath, _uiSrc)
 				end
 			end)
 		end
+	end
+else
+	task.spawn(function()
+		local fresh = __BananaHttpGet and __BananaHttpGet("https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua")
+		if type(fresh) == "string" and #fresh > 1000 and fresh ~= _uiSrc then
+			local okC = loadstring(fresh)
+			if type(okC) == "function" then
+				pcall(function()
+					if type(writefile) == "function" then
+						writefile(_uiCachePath, fresh)
+					end
+				end)
+			end
+		end
 	end)
 end
-local A = loadstring(_uiSrc)()
+local A = type(_uiFn) == "function" and _uiFn() or uiStub()
 getgenv().__BananaNotify = function(msg)
 	pcall(function()
 		A.CreateNoti({ Title = "Banana Cat Hub", Desc = tostring(msg), ShowTime = 6 })
@@ -1244,26 +1487,25 @@ getgenv().__BananaNotify = function(msg)
 end
 local _cgBefore = {}
 pcall(function()
-	for _, v in ipairs(game:GetService("CoreGui"):GetChildren()) do
-		_cgBefore[v] = true
+	for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
+		for _, v in ipairs(cg:GetChildren()) do
+			_cgBefore[v] = true
+		end
 	end
 end)
 Main = guardUI(A.CreateMain({ Title = "Blox Fruit", Desc = " - Blox Fruit " }), "Main")
 pcall(function()
-	local cg = game:GetService("CoreGui")
-	for _, v in ipairs(cg:GetChildren()) do
-		if v:IsA("ScreenGui") and not _cgBefore[v] then
-			getgenv().__BananaMenuGui = v
-			break
-		end
-	end
-	if not getgenv().__BananaMenuGui then
+	for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
 		for _, v in ipairs(cg:GetChildren()) do
-			if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Banana") or v.Name:find("Cat") or v.Name:find("Nousigi") or v:FindFirstChild("Main", true)) then
+			if v:IsA("ScreenGui") and not _cgBefore[v] then
 				getgenv().__BananaMenuGui = v
 				break
 			end
 		end
+		if getgenv().__BananaMenuGui then break end
+	end
+	if not getgenv().__BananaMenuGui and __BananaFindMenuGui then
+		__BananaFindMenuGui()
 	end
 	if getgenv().__BananaHotkeyConn then
 		getgenv().__BananaHotkeyConn:Disconnect()
@@ -1274,16 +1516,7 @@ pcall(function()
 			return
 		end
 		if inp.KeyCode == getgenv().__BananaMenuKey or inp.KeyCode == Enum.KeyCode.Insert then
-			local gui = getgenv().__BananaMenuGui
-			if not gui or not gui.Parent then
-				for _, v in ipairs(cg:GetChildren()) do
-					if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Banana") or v.Name:find("Cat") or v.Name:find("Nousigi") or v:FindFirstChild("Main", true)) then
-						gui = v
-						getgenv().__BananaMenuGui = v
-						break
-					end
-				end
-			end
+			local gui = __BananaFindMenuGui and __BananaFindMenuGui() or getgenv().__BananaMenuGui
 			if gui and gui.Parent then
 				gui.Enabled = not gui.Enabled
 			end
@@ -1747,8 +1980,9 @@ SectionServer.CreateButton({ Title = "Open Gui Server Browser (Low Player and Pi
 		warn("[ServerBrowser] Executor does not support http_request")
 		return
 	end
-	if game.CoreGui:FindFirstChild("SB_UI") then
-		game.CoreGui.SB_UI:Destroy()
+	local guiRoot = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("CoreGui")
+	if guiRoot and guiRoot:FindFirstChild("SB_UI") then
+		guiRoot.SB_UI:Destroy()
 	end
 	local E, l, Q =
 		{ servers = {}, cursor = nil, finished = false, lastUpdate = 0, pages = 0 },
@@ -1812,7 +2046,7 @@ SectionServer.CreateButton({ Title = "Open Gui Server Browser (Low Player and Pi
 	local o = S(
 		"ScreenGui",
 		{ Name = "SB_UI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = true },
-		game.CoreGui
+		guiRoot
 	)
 	local V = S(
 		"Frame",
@@ -1831,20 +2065,20 @@ SectionServer.CreateButton({ Title = "Open Gui Server Browser (Low Player and Pi
 	do
 		local N, y, x
 		V.InputBegan:Connect(function(k)
-			if k.UserInputType == Enum.UserInputType.MouseButton1 then
+			if k.UserInputType == Enum.UserInputType.MouseButton1 or k.UserInputType == Enum.UserInputType.Touch then
 				N = true
 				y = k.Position
 				x = V.Position
 			end
 		end)
 		V.InputEnded:Connect(function(k)
-			local P, e = k.UserInputType, Enum.UserInputType.MouseButton1
-			if P == e then
+			local P = k.UserInputType
+			if P == Enum.UserInputType.MouseButton1 or P == Enum.UserInputType.Touch then
 				N = false
 			end
 		end)
 		game:GetService("UserInputService").InputChanged:Connect(function(k)
-			if N and k.UserInputType == Enum.UserInputType.MouseMovement then
+			if N and (k.UserInputType == Enum.UserInputType.MouseMovement or k.UserInputType == Enum.UserInputType.Touch) then
 				local N = k.Position - y
 				V.Position = UDim2.new(x.X.Scale, x.X.Offset + N.X, x.Y.Scale, x.Y.Offset + N.Y)
 			end
@@ -3385,8 +3619,11 @@ SectionLocalPlayerMain.CreateButton(
 )
 local K = require(game.ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("UI"):WaitForChild("Inventory"))
 SectionLocalPlayerMain.CreateButton({ Title = "Show Item" }, function()
-	if not game:GetService("CoreGui").ExperienceChat.bubbleChat:FindFirstChild("Right") then
-		local R, m, E = game.Players.LocalPlayer, game:GetService("CoreGui"), game:GetService("ReplicatedStorage")
+	local cgSvc = select(2, pcall(function() return game:GetService("CoreGui") end))
+	local expChat = cgSvc and cgSvc:FindFirstChild("ExperienceChat")
+	local bubbleChat = expChat and expChat:FindFirstChild("bubbleChat")
+	if bubbleChat and not bubbleChat:FindFirstChild("Right") then
+		local R, m, E = game.Players.LocalPlayer, cgSvc, game:GetService("ReplicatedStorage")
 		if not K.IsOpen then
 			K:Open()
 			task.wait(2)
@@ -3674,7 +3911,9 @@ SectionLocalPlayerMain.CreateToggle({ Title = "Noclip", Desc = nil, Default = Se
 end)
 local K
 function SetRobloxGUI(R)
-	game.CoreGui.RobloxGui.Enabled = R
+	pcall(function()
+		game:GetService("CoreGui").RobloxGui.Enabled = R
+	end)
 end
 spawn(function()
 	local R = tick()
@@ -3687,7 +3926,7 @@ spawn(function()
 			R = tick()
 			wait(10)
 		end
-	until game:FindFirstChild("CoreGui") and game.Players.LocalPlayer and game.Players.LocalPlayer.Character
+	until ((__BananaGetGuiRoot and __BananaGetGuiRoot() ~= nil) or game:FindFirstChild("CoreGui")) and game.Players.LocalPlayer and game.Players.LocalPlayer.Character
 	R = tick()
 	repeat
 		wait(1)
@@ -4280,7 +4519,7 @@ spawn(function()
 		}
 	end
 end)
-local S, L, d = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("VirtualInputManager")
+local S, L, d = game:GetService("Players"), game:GetService("ReplicatedStorage"), (__BananaGetVIM and __BananaGetVIM()) or select(2, pcall(function() return game:GetService("VirtualInputManager") end))
 local function _()
 	local o = t.Data:FindFirstChild("DevilFruit")
 	if not o or o.Value ~= "Portal-Portal" then
@@ -4310,8 +4549,12 @@ local function o(V)
 	if not N then
 		return false
 	end
-	d:SendKeyEvent(true, "C", false, game)
-	d:SendKeyEvent(false, "C", false, game)
+	if d then
+		pcall(function()
+			d:SendKeyEvent(true, "C", false, game)
+			d:SendKeyEvent(false, "C", false, game)
+		end)
+	end
 	local y = tick() + 3
 	repeat
 		task.wait(0.1)
@@ -4325,12 +4568,9 @@ local function o(V)
 	end
 	N = y.ScrollingFrame:FindFirstChild(tostring(V))
 	if N and N.MouseButton1Click then
-		for V, V in pairs(getconnections(N.MouseButton1Click)) do
-			pcall(function()
-				V.Function()
-			end)
+		if __BananaSafeFireConnections(N.MouseButton1Click) or __BananaSafeFireConnections(N.Activated) then
+			return true
 		end
-		return true
 	end
 	return false
 end
@@ -6184,7 +6424,8 @@ spawn(function()
 				end
 			end
 			if Settings["Auto rejoin Disconnect"] then
-				local pg = game:GetService("CoreGui"):FindFirstChild("RobloxPromptGui")
+				local okCG, cg = pcall(function() return game:GetService("CoreGui") end)
+				local pg = okCG and cg and cg:FindFirstChild("RobloxPromptGui")
 				local ov = pg and pg:FindFirstChild("promptOverlay")
 				local ep = ov and ov:FindFirstChild("ErrorPrompt")
 				if ep then
@@ -11527,7 +11768,7 @@ do
 
 	ReplicatedStorage = ReplicatedStorage or game:GetService("ReplicatedStorage")
 
-	VirtualInputManager = VirtualInputManager or game:GetService("VirtualInputManager")
+	VirtualInputManager = VirtualInputManager or (__BananaGetVIM and __BananaGetVIM())
 	NoclipChanged = NoclipChanged or setmetatable({}, { __mode = "k" })
 
 	FormatMagnetTime = FormatMagnetTime or function(n)
@@ -12310,6 +12551,7 @@ StatusHiddenBoss = HiddenEventSection.CreateLabel({ Title = "Boss Thức Tỉnh 
 	end
 
 	ResetHiddenMomentFlag = function(arg, arg2, arg3)
+		if type(getgc) ~= "function" then return end
 		for _, v6 in pairs(getgc()) do
 			if type(v6) == "function" and islclosure(v6) and debug.info(v6, "n") == arg2 and string.find(tostring(debug.info(v6, "s")), arg, 1, true) then
 				local ok, result = pcall(debug.getupvalues, v6)
@@ -13803,6 +14045,7 @@ StatusHiddenBoss = HiddenEventSection.CreateLabel({ Title = "Boss Thức Tỉnh 
 			return nil
 		end
 		HiddenEvent.cannonScanAt = tick()
+		if type(getgc) ~= "function" then return nil end
 
 		for _, v6 in pairs(getgc(true)) do
 			if type(v6) == "table" and rawget(v6, "targetYaw") ~= nil and rawget(v6, "seat") == arg then
@@ -25651,17 +25894,13 @@ function AutoPickDungeonCard()
 	until true end
 	if y then
 		print("AUTO PICK (PRIORITY INDEX):", l)
-		for l, l in pairs(getconnections(y.Activated)) do
-			l.Function()
-		end
+		__BananaSafeFireConnections(y.Activated)
 		return true
 	end
 	if #E > 0 then
 		b = E[math.random(1, #E)]
 		print("AUTO PICK (RANDOM)")
-		for E, E in pairs(getconnections(b.Activated)) do
-			E.Function()
-		end
+		__BananaSafeFireConnections(b.Activated)
 		return true
 	end
 	return false
@@ -26150,7 +26389,7 @@ SeaDungeonSection.CreateToggle(
 				return CFrame.new(-12646.32, 374.26, -7557.43)
 			end
 			local function fireToggleByTitle(titleText, wantState)
-				local cg = getgenv().__BananaMenuGui or game:GetService("CoreGui"):FindFirstChild("Nousigi Hub GUI")
+				local cg = (__BananaFindMenuGui and __BananaFindMenuGui()) or getgenv().__BananaMenuGui
 				if not cg then return false end
 				for _, d in ipairs(cg:GetDescendants()) do
 					if d:IsA("TextLabel") and d.Text == titleText then
@@ -26532,6 +26771,14 @@ SeaDungeonSection.CreateToggle(
 				lastProgAt = os.clock(),
 			}
 
+			local retreatState = {
+				active = false,
+				targetPos = nil,
+				chosenAt = 0,
+			}
+
+			local dungeonDropTried = setmetatable({}, { __mode = "k" })
+
 			local function resetDungeonNav()
 				dungeonNav.caveId = nil
 				dungeonNav.origin = nil
@@ -26542,6 +26789,9 @@ SeaDungeonSection.CreateToggle(
 				dungeonNav.lastGoal = nil
 				dungeonNav.bestGoalDist = math.huge
 				dungeonNav.lastProgAt = os.clock()
+				retreatState.active = false
+				retreatState.targetPos = nil
+				retreatState.chosenAt = 0
 			end
 
 			local function getCaveSnapshot()
@@ -26777,44 +27027,268 @@ SeaDungeonSection.CreateToggle(
 				return nil
 			end
 
-			local function findNearbyBuffOrLoot(hrpPos, ch)
+			local function getChefPlatterRF()
+				local net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
+				return net and net:FindFirstChild("RF/ChefPlatter")
+			end
+
+			local function isCavePlantEaten(key)
+				if key == nil then return false end
+				local eaten = LP:GetAttribute("CavePlantsEaten")
+				if type(eaten) ~= "string" or eaten == "" then return false end
+				return ("," .. eaten .. ","):find("," .. tostring(key) .. ",", 1, true) ~= nil
+			end
+
+			local function getInstWorldPos(obj)
+				if not obj then return nil end
+				if obj:IsA("ProximityPrompt") then
+					local p = obj.Parent
+					if p and p:IsA("BasePart") then return p.Position end
+					if p and p:IsA("Model") then return p:GetPivot().Position end
+					if p and p:IsA("Attachment") then return p.WorldPosition end
+					return nil
+				elseif obj:IsA("BasePart") then
+					return obj.Position
+				elseif obj:IsA("Model") then
+					return obj:GetPivot().Position
+				end
+				return nil
+			end
+
+			local function findSafeCampfirePos(hrpPos, dangerPos, maxRange)
+				local bestPos, bestScore = nil, math.huge
+				for _, cfObj in ipairs(CS:GetTagged("CaveCampfire")) do
+					if cfObj:IsDescendantOf(workspace) then
+						local cp = getInstWorldPos(cfObj)
+						if cp then
+							local dMe = (cp - hrpPos).Magnitude
+							local dDanger = dangerPos and (cp - dangerPos).Magnitude or 999
+							if dMe <= (maxRange or 380) and dDanger >= 55 then
+								local score = dMe - math.min(dDanger, 180) * 0.35
+								if score < bestScore then
+									bestScore = score
+									bestPos = cp
+								end
+							end
+						end
+					end
+				end
+				return bestPos
+			end
+
+			local function findBestRetreatPoint(hrpPos, ch, dangerPos, forceRefresh)
+				if not forceRefresh and retreatState.targetPos and (os.clock() - retreatState.chosenAt) < 1.2 then
+					local dGoal = (retreatState.targetPos - hrpPos).Magnitude
+					local dDanger = dangerPos and (retreatState.targetPos - dangerPos).Magnitude or 999
+					if dGoal > 12 and dDanger >= 78 then
+						return retreatState.targetPos, (findSafeCampfirePos(hrpPos, dangerPos, 380) ~= nil)
+					end
+				end
+
+				-- 1. Neu co lua trai (CaveCampfire: x2 hoi mau + co the co do an) an toan trong <= 380 stud, luy ve cho lua trai
+				local campPos = findSafeCampfirePos(hrpPos, dangerPos, 380)
+				if campPos then
+					retreatState.targetPos = campPos + Vector3.new(0, 6, 0)
+					retreatState.chosenAt = os.clock()
+					return retreatState.targetPos, true
+				end
+
+				-- 2. Quet 12 huong ngang de tim diem lui xa cach boss/quai 95..135 stud co mat san an toan
+				local rp = buildCaveRayParams(ch)
+				local away = dangerPos and Vector3.new(hrpPos.X - dangerPos.X, 0, hrpPos.Z - dangerPos.Z) or Vector3.new(0, 0, -1)
+				if away.Magnitude < 0.5 then
+					away = Vector3.new(1, 0, 0)
+				else
+					away = away.Unit
+				end
+
+				local bestSpot, bestScore = nil, -math.huge
+				for _, deg in ipairs({ 0, 28, -28, 56, -56, 85, -85, 115, -115, 145, -145, 180 }) do
+					local r = math.rad(deg)
+					local c, s = math.cos(r), math.sin(r)
+					local dir = Vector3.new(away.X * c - away.Z * s, 0, away.X * s + away.Z * c).Unit
+					local hHit = workspace:Raycast(hrpPos + Vector3.new(0, 3, 0), dir * 155, rp)
+					local clearD = hHit and math.max(hHit.Distance - 10, 0) or 145
+					if clearD >= 32 then
+						local stepD = math.clamp(clearD * 0.85, 32, 130)
+						local candXZ = Vector3.new(hrpPos.X + dir.X * stepD, hrpPos.Y, hrpPos.Z + dir.Z * stepD)
+						local floorHit = workspace:Raycast(candXZ + Vector3.new(0, 8, 0), Vector3.new(0, -120, 0), rp)
+						local candY = floorHit and (floorHit.Position.Y + 12) or hrpPos.Y
+						local cand = Vector3.new(candXZ.X, candY, candXZ.Z)
+						local dDanger = dangerPos and (cand - dangerPos).Magnitude or stepD
+						local align = dir:Dot(away)
+						local score = math.min(dDanger, 150) * 1.4 + clearD * 0.45 + align * 45 + (floorHit and 90 or -220)
+						if score > bestScore then
+							bestScore = score
+							bestSpot = cand
+						end
+					end
+				end
+
+				if not bestSpot then
+					local fallbackD = 105
+					bestSpot = Vector3.new(hrpPos.X + away.X * fallbackD, hrpPos.Y + 16, hrpPos.Z + away.Z * fallbackD)
+				end
+				retreatState.targetPos = bestSpot
+				retreatState.chosenAt = os.clock()
+				return bestSpot, false
+			end
+
+			local function findNearbyBuffOrLoot(hrpPos, ch, maxDist, ignoreForward)
 				if Settings["Auto Pick Dungeon Buff & Loot"] == false then
 					return nil
 				end
-				-- Chi nhat nam/tui o phong hien tai hoac phia truoc (<= 180 stud, khong quay lui phong cu)
-				local bestItem, bestD = nil, 180
+				local now = os.clock()
+				local limit = maxDist or 210
+				local bestItem, bestScore = nil, math.huge
+				local seenPrompt = {}
+
+				local function canUse(inst)
+					local t = dungeonDropTried[inst]
+					return not t or (now - t) > 4.0
+				end
+
+				local function consider(item, d, prioBoost)
+					if d > limit then return end
+					local score = d - (prioBoost or 0)
+					if score < bestScore then
+						bestScore = score
+						bestItem = item
+					end
+				end
+
+				-- 1. Do an quanh lua trai / trong ham nguc (ChefPlatterViews -> ActionText == "Eat")
+				local plattersFolder = workspace:FindFirstChild("ChefPlatterViews")
+				if plattersFolder then
+					for _, pModel in ipairs(plattersFolder:GetChildren()) do
+						local pp = pModel:FindFirstChildWhichIsA("ProximityPrompt", true)
+						if pp and pp.Enabled and pp:IsDescendantOf(workspace) and canUse(pp) then
+							seenPrompt[pp] = true
+							local pos = getInstWorldPos(pp) or getInstWorldPos(pModel)
+							if pos and (ignoreForward or isForwardPoint(pos) or (pos - hrpPos).Magnitude <= 145) then
+								local idNum = tonumber(pModel.Name:match("Platter(%d+)"))
+								consider({ kind = "Platter", prompt = pp, pos = pos, platterId = idNum, track = pp }, (pos - hrpPos).Magnitude, 35)
+							end
+						end
+					end
+				end
+
+				-- 2. Nam Do / Nam Xanh (CavePlant tag + CavePlantPrompt)
 				for _, pl in ipairs(CS:GetTagged("CavePlant")) do
-					if pl:IsA("ProximityPrompt") and pl.Enabled and pl:IsDescendantOf(workspace) then
-						local parent = pl.Parent
-						local pos = (parent and parent:IsA("BasePart") and parent.Position) or (parent and parent:IsA("Model") and parent:GetPivot().Position)
-						if pos and isForwardPoint(pos) then
-							local d = (pos - hrpPos).Magnitude
-							if d < bestD then
-								bestD = d
-								bestItem = { kind = "Plant", prompt = pl, pos = pos, key = pl:GetAttribute("CavePlant") }
+					if pl:IsDescendantOf(workspace) then
+						local pp = pl:IsA("ProximityPrompt") and pl or pl:FindFirstChildWhichIsA("ProximityPrompt", true)
+						if pp and pp.Enabled and canUse(pp) and not seenPrompt[pp] then
+							seenPrompt[pp] = true
+							local key = pp:GetAttribute("CavePlant") or pl:GetAttribute("CavePlant")
+							if not isCavePlantEaten(key) then
+								local pos = getInstWorldPos(pp) or getInstWorldPos(pl)
+								if pos and (ignoreForward or isForwardPoint(pos) or (pos - hrpPos).Magnitude <= 135) then
+									consider({ kind = "Plant", prompt = pp, pos = pos, key = key, track = pp }, (pos - hrpPos).Magnitude, 30)
+								end
 							end
 						end
 					end
 				end
+
+				-- 3. DungeonPowerUpOrb (EXP / PowerUp orbs)
+				for _, orb in ipairs(CS:GetTagged("DungeonPowerUpOrb")) do
+					if orb:IsDescendantOf(workspace) and canUse(orb) then
+						local pos = getInstWorldPos(orb)
+						if pos and (ignoreForward or isForwardPoint(pos) or (pos - hrpPos).Magnitude <= 145) then
+							consider({ kind = "TouchDrop", obj = orb, pos = pos, track = orb }, (pos - hrpPos).Magnitude, 28)
+						end
+					end
+				end
+
+				-- 4. Manh / Kinh nghiem / Orb roi ra tu DropView (workspace.DungeonShards, SeaDrops)
+				for _, dropFolderName in ipairs({ "DungeonShards", "SeaDrops" }) do
+					local df = workspace:FindFirstChild(dropFolderName)
+					if df then
+						for _, dItem in ipairs(df:GetChildren()) do
+							if canUse(dItem) then
+								local pos = getInstWorldPos(dItem)
+								if pos and (ignoreForward or isForwardPoint(pos) or (pos - hrpPos).Magnitude <= 150) then
+									consider({ kind = "TouchDrop", obj = dItem, pos = pos, track = dItem }, (pos - hrpPos).Magnitude, 26)
+								end
+							end
+						end
+					end
+				end
+
+				-- 5. Tui do BagPrompt, CavePick (forage quanh ham/lua trai), CavePlantPrompt bi sot, WorldDrop / EXP / Orb roi tu quai
 				for _, dObj in ipairs(workspace:GetDescendants()) do
-					if dObj:IsA("ProximityPrompt") and dObj.Enabled and (dObj.Name == "BagPrompt" or CS:HasTag(dObj, "CavePick")) then
-						local parent = dObj.Parent
-						local pos = (parent and parent:IsA("BasePart") and parent.Position) or (parent and parent:IsA("Model") and parent:GetPivot().Position)
-						if pos and isForwardPoint(pos) then
-							local d = (pos - hrpPos).Magnitude
-							if d < bestD then
-								bestD = d
-								bestItem = {
-									kind = (dObj.Name == "BagPrompt") and "Bag" or "Prompt",
-									prompt = dObj,
-									pos = pos,
-									key = dObj:GetAttribute("CaveProp"),
-								}
+					if dObj:IsA("ProximityPrompt") and dObj.Enabled and not seenPrompt[dObj] and canUse(dObj) then
+						local nm = dObj.Name
+						if nm == "CavePlantPrompt" or nm == "BagPrompt" or nm == "CratePrompt" or CS:HasTag(dObj, "CavePick") or dObj.ActionText == "Eat" or dObj.ActionText == "Pick Up" or dObj.ActionText == "Collect" then
+							local pos = getInstWorldPos(dObj)
+							if pos and (ignoreForward or isForwardPoint(pos) or (pos - hrpPos).Magnitude <= 135) then
+								if nm == "CavePlantPrompt" then
+									local key = dObj:GetAttribute("CavePlant") or (dObj.Parent and dObj.Parent:GetAttribute("CavePlant"))
+									if not isCavePlantEaten(key) then
+										consider({ kind = "Plant", prompt = dObj, pos = pos, key = key, track = dObj }, (pos - hrpPos).Magnitude, 30)
+									end
+								elseif nm == "BagPrompt" then
+									consider({ kind = "Bag", prompt = dObj, pos = pos, key = dObj:GetAttribute("CaveProp"), track = dObj }, (pos - hrpPos).Magnitude, 22)
+								elseif CS:HasTag(dObj, "CavePick") then
+									consider({ kind = "Pick", prompt = dObj, pos = pos, model = dObj:FindFirstAncestorWhichIsA("Model"), track = dObj }, (pos - hrpPos).Magnitude, 18)
+								else
+									consider({ kind = "Prompt", prompt = dObj, pos = pos, track = dObj }, (pos - hrpPos).Magnitude, 15)
+								end
+							end
+						end
+					elseif dObj:IsA("TouchTransmitter") and dObj.Parent and dObj.Parent:IsA("BasePart") then
+						local part = dObj.Parent
+						local pModel = part:FindFirstAncestorOfClass("Model")
+						local checkInst = (pModel and pModel ~= workspace and not pModel:FindFirstChildOfClass("Humanoid")) and pModel or part
+						if checkInst and not CS:HasTag(checkInst, "CaveGate") and canUse(checkInst) then
+							local ln = (checkInst.Name .. " " .. part.Name):lower()
+							if ln:find("exp") or ln:find("orb") or ln:find("shard") or ln:find("drop") or ln:find("candy") or ln:find("food") or ln:find("heal") or ln:find("meat") or ln:find("power") then
+								local pos = part.Position
+								if (ignoreForward or isForwardPoint(pos) or (pos - hrpPos).Magnitude <= 135) then
+									consider({ kind = "TouchDrop", obj = part, pos = pos, track = checkInst }, (pos - hrpPos).Magnitude, 24)
+								end
 							end
 						end
 					end
 				end
+
 				return bestItem
+			end
+
+			local function interactBuffOrLoot(item, hrp, ch, act)
+				if not item then return false end
+				local d = (item.pos - hrp.Position).Magnitude
+				local reach = (item.kind == "TouchDrop") and 4.5 or 8.5
+				if d > reach then
+					flyInCaveForward(hrp, ch, item.pos, (item.kind == "TouchDrop") and 1.2 or 2)
+					return true
+				end
+				if item.track then
+					dungeonDropTried[item.track] = os.clock()
+				end
+				if item.kind == "Platter" then
+					if item.platterId then
+						local rf = getChefPlatterRF()
+						if rf then pcall(function() rf:InvokeServer(item.platterId) end) end
+					end
+				elseif item.kind == "Bag" and act and type(item.key) == "string" then
+					pcall(function() act:InvokeServer({ type = "Bag", key = item.key }) end)
+				elseif item.kind == "Plant" and act and type(item.key) == "string" then
+					pcall(function() act:InvokeServer({ type = "Plant", key = item.key }) end)
+				elseif item.kind == "Pick" and item.model then
+					pcall(function()
+						local sc = RS:FindFirstChild("Controllers") and RS.Controllers:FindFirstChild("SubclassController")
+						if sc then require(sc):UseSubclass({ Action = "Pick", Data = item.model }) end
+					end)
+				elseif item.kind == "TouchDrop" and item.obj and item.obj:IsA("BasePart") and type(firetouchinterest) == "function" then
+					pcall(firetouchinterest, hrp, item.obj, 0)
+					task.wait(0.05)
+					pcall(firetouchinterest, hrp, item.obj, 1)
+				end
+				if item.prompt and item.prompt.Enabled and type(fireproximityprompt) == "function" then
+					pcall(fireproximityprompt, item.prompt)
+				end
+				return true
 			end
 
 			while Settings["Auto Sea Dungeon"] do
@@ -26848,6 +27322,38 @@ SeaDungeonSection.CreateToggle(
 							return
 						end
 
+						-- Uu tien 1.5: Yeu mau (< 38% -> hoi den >= 72%) thi chu dong chay ra xa / ra lua trai & an do hoi mau
+						local hpRatio = hum.Health / math.max(hum.MaxHealth, 1)
+						if Settings["Auto Retreat Low HP Sea Dungeon"] ~= false then
+							if hpRatio < 0.38 then
+								retreatState.active = true
+							elseif hpRatio >= 0.72 then
+								retreatState.active = false
+							end
+						else
+							retreatState.active = false
+						end
+
+						local nearestDanger = findBestDungeonTarget(hrp.Position)
+						if retreatState.active then
+							-- Khi dang yeu mau: uu tien an do an (ChefPlatter) / nam / EXP hoi phuc quanh day hoac quanh lua trai
+							local healFood = findNearbyBuffOrLoot(hrp.Position, ch, 260, true)
+							if healFood and (not nearestDanger or not nearestDanger.part or (healFood.pos - nearestDanger.part.Position).Magnitude >= 36) then
+								if interactBuffOrLoot(healFood, hrp, ch, act) then
+									return
+								end
+							end
+							local dangerPos = nearestDanger and nearestDanger.part and nearestDanger.part.Position or nil
+							local rPos, atCamp = findBestRetreatPoint(hrp.Position, ch, dangerPos, false)
+							if (rPos - hrp.Position).Magnitude > (atCamp and 18 or 12) then
+								flyInCaveForward(hrp, ch, rPos, atCamp and 6 or 12)
+							elseif atCamp then
+								-- Dung gan lua trai (<= 45 stud) de nhan REGEN x2 va giu khoang cach an toan
+								toTarget(CFrame.new(rPos), true)
+							end
+							return
+						end
+
 						-- Uu tien 2: Ne cao trong pha bat tu / OUTLAST HIM
 						if view and view.boss then
 							local bossModel = nil
@@ -26859,25 +27365,51 @@ SeaDungeonSection.CreateToggle(
 							if (view.aim == "Outlast" or bossInvuln) and bossModel and bossModel.Parent then
 								local bPart = bossModel:FindFirstChild("HumanoidRootPart") or bossModel.PrimaryPart or bossModel:FindFirstChildWhichIsA("BasePart")
 								if bPart then
-									local dodgeAngle = (os.clock() * 2.2) % (math.pi * 2)
-									local dodgeOff = Vector3.new(math.cos(dodgeAngle) * 45, 58, math.sin(dodgeAngle) * 45)
+									local dodgeAngle = (os.clock() * 2.0) % (math.pi * 2)
+									local dodgeOff = Vector3.new(math.cos(dodgeAngle) * 85, 36, math.sin(dodgeAngle) * 85)
 									toTarget(CFrame.new(bPart.Position + dodgeOff), true)
 									return
 								end
 							end
 						end
 
+						-- Uu tien 2.5: Nhat nam, do an, orb/EXP, tui do gan ngay trong phong (<= 95 stud) truoc khi lao vao danh tiep
+						local nearBuff = findNearbyBuffOrLoot(hrp.Position, ch, 95, false)
+						if nearBuff then
+							if interactBuffOrLoot(nearBuff, hrp, ch, act) then
+								return
+							end
+						end
+
 						-- Uu tien 3: Danh Quai / Boss / CaveSpawner trong Dungeon (chi tien len)
-						local tgt = findBestDungeonTarget(hrp.Position)
+						local tgt = nearestDanger
 						if tgt and tgt.model and tgt.model.Parent and tgt.part and tgt.part.Parent then
 							local useDS = (Settings["Use Dragonstorm in Sea Dungeon"] ~= false)
 								and (NameWeapon("Gun") == "Dragonstorm" or Settings["Use Dragonstorm For Sea Event"])
+							local lastMidLootCheck = os.clock()
 							repeat
 								task.wait()
 								ensureDungeonNav(hrp.Position)
 								local curView = getgenv().__CaveDungeonView
 								if curView and (curView.phase == "Escape" or curView.quake ~= nil) then
 									break
+								end
+								local curRatio = hum.Health / math.max(hum.MaxHealth, 1)
+								if Settings["Auto Retreat Low HP Sea Dungeon"] ~= false then
+									if curRatio < 0.38 then
+										retreatState.active = true
+										break
+									elseif curRatio >= 0.72 then
+										retreatState.active = false
+									end
+								end
+								if os.clock() - lastMidLootCheck >= 2.2 then
+									lastMidLootCheck = os.clock()
+									local quickLoot = findNearbyBuffOrLoot(hrp.Position, ch, 65, false)
+									if quickLoot then
+										interactBuffOrLoot(quickLoot, hrp, ch, act)
+										break
+									end
 								end
 								if tgt.kind == "Enemy" and not isDungeonMobAttackable(tgt.model) then
 									break
@@ -26886,9 +27418,7 @@ SeaDungeonSection.CreateToggle(
 									if sHp ~= nil and sHp <= 0 then break end
 								end
 
-								if hum.Health / math.max(hum.MaxHealth, 1) < 0.3 then
-									toTarget(CFrame.new(tgt.part.Position + Vector3.new(0, 62, 0)), true)
-								elseif useDS then
+								if useDS then
 									local curGun = NameWeapon("Gun")
 									if curGun ~= "Dragonstorm" then
 										pcall(function()
@@ -26928,7 +27458,7 @@ SeaDungeonSection.CreateToggle(
 							return
 						end
 
-						-- Uu tien 4: Neu dang giu Key -> theo duong ham dem ve be KeyPad; hoac nhat Key / Nam / Bag phia truoc
+						-- Uu tien 4: Neu dang giu Key -> theo duong ham dem ve be KeyPad; hoac nhat Key / Nam / Do an / Orb / EXP / Bag phia truoc
 						local keyPos = findPadPosition({ "KeyPad", "KEY" }, "door")
 						local carryingKey = view and ((tonumber(view.heldByYou) or 0) > 0 or (view.carriers and (view.carriers[tostring(LP.UserId)] or view.carriers[LP.UserId])))
 						if carryingKey and keyPos then
@@ -26952,21 +27482,11 @@ SeaDungeonSection.CreateToggle(
 							end
 						end
 
-						local buffLoot = findNearbyBuffOrLoot(hrp.Position, ch)
+						local buffLoot = findNearbyBuffOrLoot(hrp.Position, ch, 260, false)
 						if buffLoot then
-							if (buffLoot.pos - hrp.Position).Magnitude > 8 then
-								flyInCaveForward(hrp, ch, buffLoot.pos, 2)
-							else
-								if act and buffLoot.kind == "Bag" and type(buffLoot.key) == "string" then
-									pcall(function() act:InvokeServer({ type = "Bag", key = buffLoot.key }) end)
-								elseif act and buffLoot.kind == "Plant" and type(buffLoot.key) == "string" then
-									pcall(function() act:InvokeServer({ type = "Plant", key = buffLoot.key }) end)
-								end
-								if buffLoot.prompt and buffLoot.prompt.Enabled and type(fireproximityprompt) == "function" then
-									pcall(fireproximityprompt, buffLoot.prompt)
-								end
+							if interactBuffOrLoot(buffLoot, hrp, ch, act) then
+								return
 							end
-							return
 						end
 
 						-- Uu tien 5: Theo duong ham bay tien len thu thach tiep theo (khong lui!) hoac vao BossPad an Ready
@@ -27097,8 +27617,18 @@ SeaDungeonSection.CreateToggle(
 )
 SeaDungeonSection.CreateToggle(
 	{
-		Title = "Sea Dungeon: Tự Nhặt Nấm Buff & Túi Đồ",
-		Desc = "Tự ăn Nấm Đỏ (+50% DMG/Speed), Nấm Xanh (+50% HP) và nhặt BagPrompt trong hầm",
+		Title = "Sea Dungeon: Né Lùi Xa Khi Yếu Máu",
+		Desc = "Máu dưới 38% tự lùi ra xa quái/boss (hoặc ra lửa trại x2 hồi máu) đến khi hồi >= 72%",
+		Default = Settings["Auto Retreat Low HP Sea Dungeon"] ~= false,
+	},
+	function(val)
+		SaveSettings("Auto Retreat Low HP Sea Dungeon", val)
+	end
+)
+SeaDungeonSection.CreateToggle(
+	{
+		Title = "Sea Dungeon: Tự Ăn Nấm, Đồ Ăn & Nhặt EXP/Đồ Rơi",
+		Desc = "Tự ăn Nấm Đỏ/Xanh, đồ ăn lửa trại/hầm ngục (ChefPlatter), nhặt Orb/EXP, Shards & túi đồ quái rơi",
 		Default = Settings["Auto Pick Dungeon Buff & Loot"] ~= false,
 	},
 	function(val)
@@ -27750,7 +28280,19 @@ local function ensureServerBoatInputHook()
 					rp.FilterDescendantsInstances = ex
 
 					local function isSolidObstacle(inst)
-						return inst and inst.CanCollide and inst.Transparency < 1 and inst.Size.Magnitude >= 8
+						if not inst or not inst.CanCollide then
+							return false
+						end
+						if inst:IsA("Terrain") then
+							return true
+						end
+						if inst.Transparency >= 1 then
+							return false
+						end
+						if inTikiChannel and (inst.Material == Enum.Material.WoodPlanks or inst.Name:lower():find("dock") or inst.Name:lower():find("plank")) and inst.Size.Magnitude < 35 then
+							return false
+						end
+						return inst.Size.Magnitude >= 4
 					end
 
 					local function scanDirClear(dirVec, maxLen, extraW)
@@ -27760,7 +28302,7 @@ local function ensureServerBoatInputHook()
 							local testYaw = math.atan2(-dirVec.X, -dirVec.Z)
 							local rotCF = CFrame.Angles(0, testYaw, 0)
 							local stepDist = 0
-							local stepInc = 65
+							local stepInc = inTikiChannel and 35 or 65
 							while stepDist <= maxLen do
 								local testPos = Vector3.new(simPos.X + dirVec.X * stepDist, cur and cur.position.Y or (rec.params.rideY or 19), simPos.Z + dirVec.Z * stepDist)
 								local probe = SimCollision.probe(wp, CFrame.new(testPos) * rotCF, testYaw, 80, 0.95)
@@ -27771,8 +28313,8 @@ local function ensureServerBoatInputHook()
 							end
 						end
 						-- Quet Blockcast theo nhieu doan (toi da 900/doan) + Overlap ngay truoc mui de khong bi mu khi mui thuyen cham tuong
-						local castBoxSize = Vector3.new(boatW + (inTikiChannel and 6 or 18) + (extraW or 0) * 2, 36, 12)
-						local bowPos = Vector3.new(simPos.X, 16, simPos.Z) + dirVec * (boatL * 0.32)
+						local castBoxSize = Vector3.new(boatW + (inTikiChannel and 12 or 18) + (extraW or 0) * 2, 28, 12)
+						local bowPos = Vector3.new(simPos.X, 20, simPos.Z) + dirVec * (boatL * 0.34)
 						local op = nav.overlapParams
 						if not op then
 							op = OverlapParams.new()
@@ -27780,7 +28322,7 @@ local function ensureServerBoatInputHook()
 							nav.overlapParams = op
 						end
 						op.FilterDescendantsInstances = ex
-						local hitsBow = workspace:GetPartBoundsInBox(CFrame.lookAt(bowPos, bowPos + dirVec), Vector3.new(castBoxSize.X, 32, math.max(boatL * 0.45, 50)), op)
+						local hitsBow = workspace:GetPartBoundsInBox(CFrame.lookAt(bowPos, bowPos + dirVec), Vector3.new(castBoxSize.X, 26, math.max(boatL * 0.48, 52)), op)
 						for _, inst in ipairs(hitsBow) do
 							if isSolidObstacle(inst) then
 								return 0
@@ -27789,7 +28331,7 @@ local function ensureServerBoatInputHook()
 						local segStart = boatL * 0.1
 						while segStart < maxLen do
 							local segLen = math.min(900, maxLen - segStart)
-							local castStart = Vector3.new(simPos.X, 16, simPos.Z) + dirVec * segStart
+							local castStart = Vector3.new(simPos.X, 20, simPos.Z) + dirVec * segStart
 							local castCF = CFrame.lookAt(castStart, castStart + dirVec)
 							local res = workspace:Blockcast(castCF, castBoxSize, dirVec * segLen, rp)
 							if res and isSolidObstacle(res.Instance) then
@@ -27834,12 +28376,28 @@ local function ensureServerBoatInputHook()
 						return true
 					end
 
+					if inTikiChannel and dist <= 60 then
+						local stage = getgenv().__TikiBackExitStage and getgenv().__TikiBackExitStage[boat]
+						if type(stage) == "table" and stage.queue and stage.idx < #stage.queue then
+							stage.idx = stage.idx + 1
+							local nextWp = stage.queue[stage.idx]
+							targetPos = Vector3.new(nextWp.X, simPos.Y, nextWp.Z)
+							getgenv().__AutoSailTargetPos = targetPos
+							dx = targetPos.X - simPos.X
+							dz = targetPos.Z - simPos.Z
+							dist = math.sqrt(dx * dx + dz * dz)
+							if dist > 0.05 then
+								toDir = Vector3.new(dx, 0, dz).Unit
+							end
+						end
+					end
+
 					local curSpeed = cur and math.abs(cur.speed or 0) or (vs.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 					if not nav.lastMoveCheckT or nowT - nav.lastMoveCheckT >= 0.35 then
 						if curSpeed < 8 and not (nav.unstickUntil and nowT < nav.unstickUntil) then
 							nav.stuckAccum = (nav.stuckAccum or 0) + (nowT - (nav.lastMoveCheckT or nowT))
-							if nav.stuckAccum >= 1.0 then
-								nav.unstickUntil = nowT + 0.85
+							if nav.stuckAccum >= (inTikiChannel and 0.75 or 1.0) then
+								nav.unstickUntil = nowT + 0.95
 								nav.stuckAccum = 0
 							end
 						else
@@ -27915,43 +28473,85 @@ local function ensureServerBoatInputHook()
 						return bestDir, bestClear
 					end
 
-					if inTikiChannel then
-						if fwdClear >= 110 then
-							nav.avoiding = false
-							nav.wallSide = nil
-							nav.avoidDir = nil
-							nav.backEscapeUntil = nil
-						end
-					elseif needRescan then
-						nav.nextScanT = nowT + 0.14
-						local goalClear = scanDirClear(toDir, 840, 6)
-						local goalLeftClear = scanDirClear(rotateYaw(toDir, -12), 620, 6)
-						local goalRightClear = scanDirClear(rotateYaw(toDir, 12), 620, 6)
-						local goalWideClear = math.min(scanDirClear(toDir, 620, 16), goalLeftClear, goalRightClear)
-
-						if not nav.avoiding then
-							if fwdClear < 560 or goalClear < 720 or goalWideClear < 460 then
-								nav.avoiding = true
-								nav.commitUntil = nowT + 1.0
-								nav.wallSide = nil
-								nav.backEscapeUntil = nil
-							end
-						else
-							-- Chi thoat ne khi hanh lang Truoc va 2 vai +-12 do deu thuc su thong thoang -> tiep tuc tien thang
-							if not (nav.backEscapeUntil and nowT < nav.backEscapeUntil)
+					if needRescan then
+						if inTikiChannel then
+							nav.nextScanT = nowT + 0.10
+							local goalClear = scanDirClear(toDir, 340, 0)
+							if not nav.avoiding then
+								if fwdClear < 190 or goalClear < 220 then
+									nav.avoiding = true
+									nav.commitUntil = nowT + 0.65
+									nav.wallSide = nil
+									nav.backEscapeUntil = nil
+								end
+							elseif not (nav.backEscapeUntil and nowT < nav.backEscapeUntil)
 								and nowT >= (nav.commitUntil or 0)
-								and goalClear >= 840
-								and goalWideClear >= 620
-								and fwdClear >= 450
+								and goalClear >= 250
+								and fwdClear >= 190
 							then
 								nav.avoiding = false
 								nav.wallSide = nil
 								nav.avoidDir = nil
 								nav.backEscapeUntil = nil
 							end
-						end
+							if nav.avoiding then
+								local bestScore, bestDir, bestClear, bestSide = -math.huge, nil, 0, 1
+								for _, degMag in ipairs({ 18, 34, 52, 70, 88, 106 }) do
+									for _, sgn in ipairs({ -1, 1 }) do
+										local cand = rotateYaw(toDir, sgn * degMag)
+										local clr = scanDirClear(cand, 420, 0)
+										local openBonus = (clr >= 340) and 650 or clr
+										local sameSideBonus = (nav.wallSide == sgn) and 55 or 0
+										local sc = openBonus + cand:Dot(toDir) * 260 + cand:Dot(fwd) * 140 + sameSideBonus - degMag * 0.65
+										if sc > bestScore then
+											bestScore = sc
+											bestDir = cand
+											bestClear = clr
+											bestSide = sgn
+										end
+									end
+								end
+								if bestClear >= 110 and bestDir then
+									nav.wallSide = bestSide
+									nav.avoidDir = bestDir
+									nav.avoidClear = bestClear
+								else
+									local bDir, bClr = pickBackSector(320)
+									nav.backEscapeUntil = nowT + 0.85
+									nav.avoidDir = bDir
+									nav.avoidClear = bClr
+								end
+							end
+						else
+							nav.nextScanT = nowT + 0.14
+							local goalClear = scanDirClear(toDir, 840, 6)
+							local goalLeftClear = scanDirClear(rotateYaw(toDir, -12), 620, 6)
+							local goalRightClear = scanDirClear(rotateYaw(toDir, 12), 620, 6)
+							local goalWideClear = math.min(scanDirClear(toDir, 620, 16), goalLeftClear, goalRightClear)
 
-						if nav.avoiding then
+							if not nav.avoiding then
+								if fwdClear < 560 or goalClear < 720 or goalWideClear < 460 then
+									nav.avoiding = true
+									nav.commitUntil = nowT + 1.0
+									nav.wallSide = nil
+									nav.backEscapeUntil = nil
+								end
+							else
+								-- Chi thoat ne khi hanh lang Truoc va 2 vai +-12 do deu thuc su thong thoang -> tiep tuc tien thang
+								if not (nav.backEscapeUntil and nowT < nav.backEscapeUntil)
+									and nowT >= (nav.commitUntil or 0)
+									and goalClear >= 840
+									and goalWideClear >= 620
+									and fwdClear >= 450
+								then
+									nav.avoiding = false
+									nav.wallSide = nil
+									nav.avoidDir = nil
+									nav.backEscapeUntil = nil
+								end
+							end
+
+							if nav.avoiding then
 							local lDir, lClr, lScore = pickSideSector(-1, 1500)
 							local rDir, rClr, rScore = pickSideSector(1, 1500)
 
@@ -28037,14 +28637,17 @@ local function ensureServerBoatInputHook()
 								end
 							end
 						end
+						end
 					end
 
 					if nav.avoiding and nav.avoidDir then
 						local steerOut, cosErr, _ = computeSteerToward(nav.avoidDir, 0.035)
-						local throttleOut = 1
-						if fwdClear < 140 and cosErr < 0.88 then
+						local throttleOut = inTikiChannel and 0.85 or 1
+						local tightDist = inTikiChannel and 75 or 140
+						local slowDist = inTikiChannel and 140 or 260
+						if fwdClear < tightDist and cosErr < 0.88 then
 							return -0.6, (steerOut >= 0 and 1 or -1)
-						elseif fwdClear < 260 and cosErr < 0.72 then
+						elseif fwdClear < slowDist and cosErr < 0.72 then
 							throttleOut = 0.45
 						end
 						return throttleOut, steerOut
@@ -28401,7 +29004,7 @@ function GetBoatDepartureTarget(boat, finalGoalPos)
 		return finalPos, 180
 	end
 	if not stage and inBackHarbor then
-		local wp0 = (boatPos.Z < 500) and TIKI_BACK_EXIT_DOCK2_WP0 or TIKI_BACK_EXIT_DOCK1_WP0
+		local wp0 = Vector3.new(-17065, 19, math.clamp(boatPos.Z, 455, 535))
 		local queue = { wp0 }
 		for _, wp in ipairs(TIKI_BACK_EXIT_CHANNEL_WPS) do
 			table.insert(queue, wp)
@@ -28413,13 +29016,13 @@ function GetBoatDepartureTarget(boat, finalGoalPos)
 		while stage.idx <= #stage.queue do
 			local wp = stage.queue[stage.idx]
 			local flatD = math.sqrt((boatPos.X - wp.X) ^ 2 + (boatPos.Z - wp.Z) ^ 2)
-			local pastX = boatPos.X <= wp.X - 10 and math.abs(boatPos.Z - wp.Z) <= 45
-			if flatD <= 35 or pastX then
+			local pastX = boatPos.X <= wp.X - 8 and math.abs(boatPos.Z - wp.Z) <= 70
+			if flatD <= 58 or pastX then
 				stage.idx = stage.idx + 1
 			else
 				getgenv().__AutoSailInTikiChannel = true
-				getgenv().__AutoSailArriveDist = 30
-				return Vector3.new(wp.X, boatPos.Y, wp.Z), 30
+				getgenv().__AutoSailArriveDist = 35
+				return Vector3.new(wp.X, boatPos.Y, wp.Z), 35
 			end
 		end
 	end
@@ -29661,7 +30264,7 @@ function AutoSeabeast()
 						end
 					end
 					if not Settings["Auto Sea Dungeon"] then
-						local cg = getgenv().__BananaMenuGui or game:GetService("CoreGui"):FindFirstChild("Nousigi Hub GUI")
+						local cg = (__BananaFindMenuGui and __BananaFindMenuGui()) or getgenv().__BananaMenuGui
 						if cg then
 							for _, d in ipairs(cg:GetDescendants()) do
 								if d:IsA("TextLabel") and d.Text == "Tự Đi Sea Dungeon / Lair (Mảnh Trái)" then
@@ -31318,7 +31921,7 @@ local function s(X, g)
 	local I = Vector3.new(g.X, l.Y, g.Z)
 	X:SetPrimaryPartCFrame((CFrame.lookAt(l, I)))
 end
-game:GetService("VirtualInputManager")
+if __BananaGetVIM then __BananaGetVIM() end
 local X, g =
 	{
 		Vector3.new(7415.83251953125, 24.0008487701416, -6664.6826171875),
@@ -37148,25 +37751,9 @@ function AutoUpgradeWeapon(R)
 		if t:DistanceFromCharacter(g.Position) < 10 then
 			if game:GetService("Players").LocalPlayer.PlayerGui.Main.Craft.Visible then
 				wait(1)
-				for g, g in
-					pairs(
-						getconnections(
-							game:GetService("Players").LocalPlayer.PlayerGui.Main.Craft.Main.Bottom.Confirm.Activated
-						)
-					)
-				do
-					g.Function()
-				end
+				__BananaSafeFireConnections(game:GetService("Players").LocalPlayer.PlayerGui.Main.Craft.Main.Bottom.Confirm.Activated)
 				if not game:GetService("Players").LocalPlayer.PlayerGui.Main.Craft.Main.Bottom.Confirm.Visible then
-					for g, g in
-						pairs(
-							getconnections(
-								game:GetService("Players").LocalPlayer.PlayerGui.Main.Craft.Main.Bottom.Close.Activated
-							)
-						)
-					do
-						g.Function()
-					end
+					__BananaSafeFireConnections(game:GetService("Players").LocalPlayer.PlayerGui.Main.Craft.Main.Bottom.Close.Activated)
 				end
 			else
 				local g = {
@@ -38966,19 +39553,27 @@ a.CreateToggle(
 		SaveSettings("Remove Notifications", T)
 	end
 )
-DisplayNoti = getupvalues(require(game:GetService("ReplicatedStorage").Notification).Display)[1]
+DisplayNoti = nil
+pcall(function()
+	local notifMod = require(game:GetService("ReplicatedStorage"):WaitForChild("Notification", 5))
+	if type(notifMod) == "table" and type(notifMod.Display) == "function" and type(getupvalues) == "function" then
+		DisplayNoti = getupvalues(notifMod.Display)[1]
+	end
+end)
 spawn(function()
 	repeat
 		wait(1)
 	until Settings["Remove Notifications"]
-	require(game:GetService("ReplicatedStorage").Notification).Dead = function(T)
+	local notifMod = __BananaSafeRequire and __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):FindFirstChild("Notification") end)
+	if type(notifMod) ~= "table" then return end
+	notifMod.Dead = function(T)
 		if Settings["Remove Notifications"] then
 			return true
 		else
 			return tick() - T.CreationTime > T.Duration
 		end
 	end
-	require(game:GetService("ReplicatedStorage").Notification).Display = function(T)
+	notifMod.Display = function(T)
 		if Settings["Remove Notifications"] then
 			return true
 		elseif T.Displayed then
@@ -38987,7 +39582,9 @@ spawn(function()
 			T.Displayed = true
 			T.CreationTime = tick()
 			T.Label.Visible = true
-			DisplayNoti:Add(T)
+			if DisplayNoti and type(DisplayNoti.Add) == "function" then
+				DisplayNoti:Add(T)
+			end
 			return true
 		end
 	end
@@ -39137,9 +39734,9 @@ a.CreateBind({ Title = "Toggle GUI", Key = Enum.KeyCode.LeftControl }, function(
 		getgenv().UIToggled = true
 	end
 	getgenv().UIToggled = not getgenv().UIToggled
-	if game.CoreGui:FindFirstChild("Nousigi Hub GUI") then
-		for T, T in ipairs(game.CoreGui:GetChildren()) do
-			if T.Name == "Nousigi Hub GUI" then
+	for _, root in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
+		for _, T in ipairs(root:GetChildren()) do
+			if T:IsA("ScreenGui") and (T.Name == "Nousigi Hub GUI" or T == getgenv().__BananaMenuGui) then
 				T.Enabled = getgenv().UIToggled
 			end
 		end
@@ -39211,9 +39808,60 @@ spawn(function()
 		end
 	end)
 end)
-loadstring(
-	'if getgenv().__BC_NAMECALL == game.JobId then return end\10getgenv().__BC_NAMECALL = game.JobId\10local MT = getrawmetatable(game)\10local OldNameCall = MT.__namecall\10setreadonly(MT, false)\10MT.__namecall = newcclosure(function(self, ...)\10 local Method = getnamecallmethod()\10 local Args = { ... }\10 if\10 Method == "FireServer"\10 and AimPos\10 and tostring(AimPos.X) ~= "nan"\10 and (\10 self.Name == "RemoteEvent"\10 or self.Name == "RE/ShootGunEvent"\10 or (type(self.Name)=="string" and self.Name:find("ShootGun", 1, true))\10 )\10 then\10 if #Args >= 1 and typeof(Args[1]) == "Vector3" then\10 Args[1] = AimPos.Position\10 end\10 if #Args >= 1 and typeof(Args[1]) == "CFrame" then\10 Args[1] = AimPos\10 end\10 if #Args >= 2 and typeof(Args[2]) == "table" and getgenv().GunAimPart and getgenv().GunAimPart.Parent then\10 Args[2] = { getgenv().GunAimPart }\10 end\10 end\10 return OldNameCall(self, unpack(Args))\10end)\10setreadonly(MT, true)\10'
-)()
+pcall(function()
+	if getgenv().__BC_NAMECALL == game.JobId then return end
+	getgenv().__BC_NAMECALL = game.JobId
+	local wrapC = type(newcclosure) == "function" and newcclosure or function(f) return f end
+	local getMethod = type(getnamecallmethod) == "function" and getnamecallmethod or nil
+	if not getMethod then return end
+	local function makeHook(oldNC)
+		return wrapC(function(self, ...)
+			local Method = getMethod()
+			local Args = { ... }
+			if
+				Method == "FireServer"
+				and AimPos
+				and tostring(AimPos.X) ~= "nan"
+				and (
+					self.Name == "RemoteEvent"
+					or self.Name == "RE/ShootGunEvent"
+					or (type(self.Name) == "string" and self.Name:find("ShootGun", 1, true))
+				)
+			then
+				if #Args >= 1 and typeof(Args[1]) == "Vector3" then
+					Args[1] = AimPos.Position
+				end
+				if #Args >= 1 and typeof(Args[1]) == "CFrame" then
+					Args[1] = AimPos
+				end
+				if #Args >= 2 and typeof(Args[2]) == "table" and getgenv().GunAimPart and getgenv().GunAimPart.Parent then
+					Args[2] = { getgenv().GunAimPart }
+				end
+			end
+			return oldNC(self, unpack(Args))
+		end)
+	end
+	if type(hookmetamethod) == "function" then
+		local oldNC
+		oldNC = hookmetamethod(game, "__namecall", makeHook(function(...)
+			return oldNC(...)
+		end))
+	elseif type(getrawmetatable) == "function" then
+		local MT = getrawmetatable(game)
+		if MT and MT.__namecall then
+			local OldNameCall = MT.__namecall
+			if type(setreadonly) == "function" then
+				setreadonly(MT, false)
+				MT.__namecall = makeHook(OldNameCall)
+				setreadonly(MT, true)
+			elseif type(make_writeable) == "function" then
+				make_writeable(MT)
+				MT.__namecall = makeHook(OldNameCall)
+				if type(make_readonly) == "function" then make_readonly(MT) end
+			end
+		end
+	end
+end)
 x = game:GetService("RunService")
 
 if not getgenv().__NOCLIP_STEPPED then
