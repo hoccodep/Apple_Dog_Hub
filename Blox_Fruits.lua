@@ -7,21 +7,27 @@
 -- GIU NGUYEN: tat ca tab con lai + Hop Server / Hop Find Katakuri / Hop Chest... (chi xoa dung Hop Farm)
 -- File goc Applemeomeo Hub (.bin) chi la Empty UI loader, khong chua tab nen khong gop vao day.
 -- Cach chay: loadstring(game:HttpGet("LINK FILE NAY"))() | hoac paste truc tiep vao executor
-local __curJob = (type(game.JobId) == "string" and game.JobId ~= "") and game.JobId or ("place:" .. tostring(game.PlaceId))
-if
-	getgenv().__BananaActiveJob == __curJob
-	or getgenv().__BananaStartingJob == __curJob
-	or (getgenv().__BF_LOADED == game.JobId and game.JobId ~= "")
-then
-	warn("[Banana] Already running or starting in server " .. tostring(__curJob) .. "; aborting duplicate execution.")
-	return
+do
+	local __curJob = (type(game.JobId) == "string" and game.JobId ~= "") and game.JobId or ("place:" .. tostring(game.PlaceId))
+	local menuAlive = getgenv().__BananaFindMenuGui and getgenv().__BananaFindMenuGui() ~= nil
+	if
+		(getgenv().__BF_LOADED == game.JobId and game.JobId ~= "" and menuAlive)
+		or (getgenv().__BananaStartingJob == __curJob and type(getgenv().__BananaStartTick) == "number" and os.clock() - getgenv().__BananaStartTick < 25)
+	then
+		warn("[Banana] Already running or starting in server " .. tostring(__curJob) .. "; aborting duplicate execution.")
+		return
+	end
+	getgenv().__BananaStartingJob = __curJob
+	getgenv().__BananaActiveJob = __curJob
+	getgenv().__BananaStartTick = os.clock()
 end
-getgenv().__BananaStartingJob = __curJob
-getgenv().__BananaActiveJob = __curJob
 
-repeat
-	wait()
-until game:IsLoaded() and game.Players.LocalPlayer
+do
+	local waitLoadStart = os.clock()
+	repeat
+		task.wait()
+	until (game:IsLoaded() and game.Players.LocalPlayer) or (os.clock() - waitLoadStart > 25)
+end
 LPH_ATTRIBUTES = LPH_ATTRIBUTES or function(...)
 	return ...
 end
@@ -29,15 +35,10 @@ VM = VM or function(...)
 	return ...
 end
 
+-- Khong ep setthreadidentity(8) o top-level vi se lam loi require(ReplicatedStorage...) & UI tren Delta Mobile!
 function ElevateIdentity()
-	pcall(function()
-		local f = setthreadidentity or setidentity or set_thread_identity or (syn and syn.set_thread_identity) or setthreadcontext
-		if f then
-			f(8)
-		end
-	end)
+	-- Giu nguyen executor identity mac dinh; chi nang tam thoi ben trong guardUI khi can thiet
 end
-ElevateIdentity()
 
 -- [DeltaCompat] Lop tuong thich Delta Executor (Android/iOS/PC) & cac executor thieu ham UNC/CoreGui/VIM
 do
@@ -59,8 +60,18 @@ do
 			return true
 		end
 	end
+	env.__BananaHasNativeNewcclosure = (type(env.newcclosure) == "function")
 	if type(env.newcclosure) ~= "function" then
 		env.newcclosure = function(fn) return fn end
+	end
+	if type(env.getnilinstances) ~= "function" then
+		env.getnilinstances = function() return {} end
+	end
+	if type(env.getconnections) ~= "function" then
+		env.getconnections = function() return {} end
+	end
+	if type(env.cloneref) ~= "function" then
+		env.cloneref = function(x) return x end
 	end
 	if type(env.setreadonly) ~= "function" then
 		if type(env.make_readonly) == "function" and type(env.make_writeable) == "function" then
@@ -91,18 +102,24 @@ do
 	end
 	resolveReqFn()
 
-	env.__BananaHttpGet = function(url)
-		local ok, body = pcall(function()
-			return game:HttpGet(url)
-		end)
-		if ok and type(body) == "string" and #body > 0 then
-			return body
-		end
-		local rq = resolveReqFn()
-		if type(rq) == "function" then
-			local okR, resp = pcall(rq, { Url = url, Method = "GET" })
-			if okR and type(resp) == "table" and type(resp.Body) == "string" and #resp.Body > 0 then
-				return resp.Body
+	env.__BananaHttpGet = function(url, maxTries)
+		maxTries = tonumber(maxTries) or 3
+		for attempt = 1, maxTries do
+			local ok, body = pcall(function()
+				return game:HttpGet(url)
+			end)
+			if ok and type(body) == "string" and #body > 0 then
+				return body
+			end
+			local rq = resolveReqFn()
+			if type(rq) == "function" then
+				local okR, resp = pcall(rq, { Url = url, Method = "GET" })
+				if okR and type(resp) == "table" and type(resp.Body) == "string" and #resp.Body > 0 then
+					return resp.Body
+				end
+			end
+			if attempt < maxTries then
+				task.wait(0.35)
 			end
 		end
 		return nil
@@ -122,7 +139,7 @@ do
 			end
 		end
 		local okC, cg = pcall(function() return game:GetService("CoreGui") end)
-		if okC and typeof(cg) == "Instance" then
+		if okC and typeof(cg) == "Instance" and pcall(cg.GetChildren, cg) then
 			return cg
 		end
 		local okP, lp = pcall(function() return game:GetService("Players").LocalPlayer end)
@@ -133,8 +150,11 @@ do
 		local roots, seen = {}, {}
 		local function addRoot(r)
 			if typeof(r) == "Instance" and not seen[r] then
-				seen[r] = true
-				table.insert(roots, r)
+				local okR = pcall(r.GetChildren, r)
+				if okR then
+					seen[r] = true
+					table.insert(roots, r)
+				end
 			end
 		end
 		if type(env.gethui) == "function" then
@@ -152,14 +172,25 @@ do
 	end
 
 	env.__BananaFindMenuGui = function()
-		if env.__BananaMenuGui and env.__BananaMenuGui.Parent then
-			return env.__BananaMenuGui
+		if env.__BananaMenuGui then
+			local okP, hasParent = pcall(function() return env.__BananaMenuGui.Parent ~= nil end)
+			if okP and hasParent then
+				return env.__BananaMenuGui
+			end
 		end
 		for _, root in ipairs(env.__BananaGetAllGuiRoots()) do
+			local okPG, isPG = pcall(root.IsA, root, "PlayerGui")
+			isPG = okPG and isPG or false
 			local ok, list = pcall(root.GetChildren, root)
 			if ok and type(list) == "table" then
 				for _, v in ipairs(list) do
-					if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Nousigi") or v.Name:find("Banana") or v.Name:find("Cat") or v:FindFirstChild("Main", true)) then
+					local okV, matchName = pcall(function()
+						if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" then
+							return v.Name:find("Nousigi") or v.Name:find("Banana") or (not isPG and (v.Name:find("Cat") or v:FindFirstChild("Main", true)))
+						end
+						return false
+					end)
+					if okV and matchName then
 						env.__BananaMenuGui = v
 						return v
 					end
@@ -226,6 +257,20 @@ do
 		env.setclipboard = env.toclipboard or function() end
 	end
 
+	env.__BananaIsMobile = (function()
+		local okU, uis = pcall(function() return game:GetService("UserInputService") end)
+		if okU and uis then
+			local okP, plat = pcall(function() return uis:GetPlatform() end)
+			if okP and (plat == Enum.Platform.IOS or plat == Enum.Platform.Android) then
+				return true
+			end
+			if uis.TouchEnabled and not uis.KeyboardEnabled then
+				return true
+			end
+		end
+		return false
+	end)()
+
 	env.__BananaSafeRequire = function(getter)
 		local ok, mod = pcall(function()
 			local inst = type(getter) == "function" and getter() or getter
@@ -243,6 +288,9 @@ pcall(function()
 	__streamOrig.target = workspace.StreamingTargetRadius
 end)
 task.spawn(function()
+	if getgenv().__BananaIsMobile then
+		return
+	end
 	local lp = game.Players.LocalPlayer
 	repeat
 		task.wait(1)
@@ -258,7 +306,8 @@ task.spawn(function()
 end)
 pcall(function()
 	game.Players.LocalPlayer.OnTeleport:Connect(function(teleportState)
-		if teleportState == Enum.TeleportState.Failed or teleportState == Enum.TeleportState.Canceled then
+		local stName = teleportState and teleportState.Name or ""
+		if stName == "Failed" or stName == "Canceled" then
 			getgenv().__BF_TELEPORTING = false
 			getgenv().__BananaHopInFlight = false
 			if not getgenv().LoadScript and getgenv().__BF_LOADED ~= game.JobId then
@@ -573,13 +622,10 @@ do
 			end
 		end)
 		local stateConn = lp.OnTeleport:Connect(function(state)
-			if
-				state == Enum.TeleportState.Started
-				or state == Enum.TeleportState.InProgress
-				or state == Enum.TeleportState.RequestedFromServer
-			then
+			local stName = state and state.Name or ""
+			if stName == "Started" or stName == "InProgress" or stName == "RequestedFromServer" then
 				teleStarted = true
-			elseif state == Enum.TeleportState.Failed or state == Enum.TeleportState.Canceled then
+			elseif stName == "Failed" or stName == "Canceled" then
 				if currentTargetId then
 					failedIds[currentTargetId] = true
 				end
@@ -699,11 +745,41 @@ task.spawn(function()
 end)
 local function uiStub()
 	return setmetatable({}, {
-		__index = function()
-			return function() end
+		__index = function(_, k)
+			if k == "Set" or k == "SetTitle" or k == "SetValue" or k == "GetNewList" or k == "Refresh" then
+				return function() end
+			end
+			return function() return uiStub() end
 		end,
-		__call = function() end,
+		__call = function() return uiStub() end,
 	})
+end
+local function __BananaCallWithCoreGui(fn, ...)
+	local canCG = pcall(function() return game:GetService("CoreGui"):GetChildren() end)
+	if canCG then
+		return pcall(fn, ...)
+	end
+	local env = getgenv and getgenv() or _G
+	local getTid = env.getthreadidentity or env.getidentity or env.get_thread_identity
+	local setTid = env.setthreadidentity or env.setidentity or env.set_thread_identity
+	local origTid = (type(getTid) == "function") and select(2, pcall(getTid)) or nil
+	local res
+	if type(setTid) == "function" then
+		for _, tryId in ipairs({ 8, 3 }) do
+			pcall(setTid, tryId)
+			if pcall(function() return game:GetService("CoreGui"):GetChildren() end) then
+				res = table.pack(pcall(fn, ...))
+				break
+			end
+		end
+		if type(origTid) == "number" then
+			pcall(setTid, origTid)
+		end
+	end
+	if res then
+		return unpack(res, 1, res.n)
+	end
+	return pcall(fn, ...)
 end
 local function guardUI(obj, label)
 	if type(obj) ~= "table" then
@@ -736,7 +812,7 @@ local function guardUI(obj, label)
 				local res = table.pack(pcall(v, unpack(args, 1, args.n)))
 				if not res[1] then
 					ElevateIdentity()
-					res = table.pack(pcall(v, unpack(args, 1, args.n)))
+					res = table.pack(__BananaCallWithCoreGui(v, unpack(args, 1, args.n)))
 				end
 				if not res[1] then
 					warn(("[BananaFix] %s.%s failed: %s"):format(label, tostring(k), tostring(res[2])))
@@ -982,13 +1058,18 @@ do
 	repeat
 		wait()
 	until (__BananaGetGuiRoot and __BananaGetGuiRoot() ~= nil) or game:FindFirstChild("CoreGui") or tick() - guiWaitStart > 8
+	local pgWait = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui", 15)
+	if pgWait then
+		local lsStart = tick()
+		repeat
+			wait(0.1)
+		until not pgWait:FindFirstChild("LoadingScreen") or tick() - lsStart > 20
+	end
+	local dlStart = tick()
+	repeat
+		wait(0.1)
+	until (game:IsLoaded() and (game.Players.LocalPlayer:FindFirstChild("DataLoaded") or game.Players.LocalPlayer.Character)) or tick() - dlStart > 25
 end
-repeat
-	wait()
-until not game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("LoadingScreen")
-repeat
-	wait()
-until game:IsLoaded() and (game.Players.LocalPlayer:FindFirstChild("DataLoaded"))
 function FireButton(b)
 	if not b then return end
 	if not __BananaSafeFireConnections(b.Activated) and not __BananaSafeFireConnections(b.MouseButton1Click) then
@@ -1015,27 +1096,41 @@ do
 	until HasTeam() or tick() - t0 > 1
 end
 if not HasTeam() then
-	repeat
-		wait()
-	until game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Main (minimal)")
-		or (game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Main"))
-	local b = game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Main (minimal)")
-		or (game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Main"))
-	local waitUI = tick()
-	repeat
-		wait()
-	until b:FindFirstChild("ChooseTeam") or HasTeam() or tick() - waitUI > 15
-	repeat
-		task.wait()
-		pcall(function()
-			local choose = b:FindFirstChild("ChooseTeam")
-			if choose and not HasTeam() then
-				local isPirate = Settings["Select Team"] == "Pirate"
-				FireButton(choose.Container[isPirate and "Pirates" or "Marines"].Frame.TextButton)
-				wait(1)
+	local pg = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui", 15)
+	local function findChooseRoot()
+		if not pg then return nil end
+		for _, name in ipairs({ "Main", "Main (minimal)" }) do
+			local gui = pg:FindFirstChild(name)
+			if gui and gui:FindFirstChild("ChooseTeam") then
+				return gui
 			end
-		end)
-	until HasTeam() or not b.Parent or not b:FindFirstChild("ChooseTeam") or not b.ChooseTeam.Visible
+		end
+		return pg:FindFirstChild("Main") or pg:FindFirstChild("Main (minimal)")
+	end
+	local waitUI = tick()
+	local b = findChooseRoot()
+	repeat
+		wait(0.1)
+		b = findChooseRoot()
+	until (b and b:FindFirstChild("ChooseTeam")) or HasTeam() or tick() - waitUI > 15
+	if b and b:FindFirstChild("ChooseTeam") and not HasTeam() then
+		local chooseDeadline = tick() + 8
+		repeat
+			task.wait(0.15)
+			pcall(function()
+				local choose = b:FindFirstChild("ChooseTeam")
+				if choose and choose.Visible and not HasTeam() then
+					local isPirate = Settings["Select Team"] == "Pirate"
+					local btn = choose:FindFirstChild("Container")
+						and choose.Container:FindFirstChild(isPirate and "Pirates" or "Marines")
+					btn = btn and btn:FindFirstChild("Frame") and btn.Frame:FindFirstChild("TextButton")
+					if btn then
+						FireButton(btn)
+					end
+				end
+			end)
+		until HasTeam() or not b.Parent or not b:FindFirstChild("ChooseTeam") or not b.ChooseTeam.Visible or tick() > chooseDeadline
+	end
 	if not HasTeam() then
 		pcall(function()
 			local isPirate = Settings["Select Team"] == "Pirate"
@@ -1046,7 +1141,7 @@ if not HasTeam() then
 			wait(0.25)
 		until HasTeam() or tick() - t1 > 5
 	end
-	game:GetService("GuiService").SelectedObject = nil
+	pcall(function() game:GetService("GuiService").SelectedObject = nil end)
 end
 repeat
 	wait()
@@ -1099,9 +1194,13 @@ getgenv().__BananaShutdown = function()
 		end
 		getgenv().__BananaMenuGui = nil
 		for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
+			local isPG = cg:IsA("PlayerGui")
 			for _, v in ipairs(cg:GetChildren()) do
-				if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" and (v.Name:find("Banana") or v.Name:find("Cat") or v.Name:find("Nousigi") or v:FindFirstChild("Main", true)) then
-					v:Destroy()
+				if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" then
+					local matchName = v.Name:find("Nousigi") or v.Name:find("Banana") or (not isPG and (v.Name:find("Cat") or v:FindFirstChild("Main", true)))
+					if matchName then
+						v:Destroy()
+					end
 				end
 			end
 		end
@@ -1115,8 +1214,11 @@ getgenv().LoadScript = true
 local t = game.Players.LocalPlayer
 getgenv().getupvalue = getgenv().getupvalue or (type(debug) == "table" and debug.getupvalue)
 getgenv().getupvalues = getgenv().getupvalues or (type(debug) == "table" and debug.getupvalues)
-wOrigin = game:GetService("Workspace"):WaitForChild("_WorldOrigin")
-CommF = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("CommF_")
+wOrigin = game:GetService("Workspace"):WaitForChild("_WorldOrigin", 15) or game:GetService("Workspace"):FindFirstChild("_WorldOrigin")
+do
+	local _remFolder = game:GetService("ReplicatedStorage"):WaitForChild("Remotes", 15)
+	CommF = _remFolder and _remFolder:WaitForChild("CommF_", 15)
+end
 pcall(function()
 	vu = game:GetService("VirtualUser")
 	game:GetService("Players").LocalPlayer.Idled:connect(function()
@@ -1431,98 +1533,228 @@ getgenv().TopiTranslator = (function()
 
 	return T
 end)()
-local _uiCachePath = "Banana Cat Hub/_ui_lib_cache.lua"
-local _uiSrc = nil
-local _uiFn = nil
-if type(isfile) == "function" and type(readfile) == "function" then
-	local okHas, hasCache = pcall(isfile, _uiCachePath)
-	if okHas and hasCache then
-		local okR, raw = pcall(readfile, _uiCachePath)
-		if okR and type(raw) == "string" and #raw > 1000 then
-			local compiled = loadstring(raw)
+local A
+do
+	local _uiCachePath = "Banana Cat Hub/_ui_lib_cache.lua"
+	local _uiUrl = "https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua"
+	local _uiSrc = nil
+	local _uiFn = nil
+	local _usedCache = false
+
+	local function fetchFreshUi()
+		local src = __BananaHttpGet and __BananaHttpGet(_uiUrl, 3) or nil
+		if type(src) ~= "string" or #src <= 1000 then
+			local okH, bodyH = pcall(function() return game:HttpGet(_uiUrl) end)
+			if okH and type(bodyH) == "string" then src = bodyH end
+		end
+		if type(src) == "string" and #src > 1000 and not src:match("^%s*<") then
+			local compiled = loadstring(src)
 			if type(compiled) == "function" then
-				_uiSrc = raw
-				_uiFn = compiled
-			end
-		end
-	end
-end
-if not _uiFn then
-	local uiUrl = "https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua"
-	_uiSrc = __BananaHttpGet and __BananaHttpGet(uiUrl) or game:HttpGet(uiUrl)
-	if type(_uiSrc) == "string" and #_uiSrc > 1000 then
-		local compiled = loadstring(_uiSrc)
-		if type(compiled) == "function" then
-			_uiFn = compiled
-			pcall(function()
-				if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("Banana Cat Hub") then
-					makefolder("Banana Cat Hub")
-				end
-				if type(writefile) == "function" then
-					writefile(_uiCachePath, _uiSrc)
-				end
-			end)
-		end
-	end
-else
-	task.spawn(function()
-		local fresh = __BananaHttpGet and __BananaHttpGet("https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua")
-		if type(fresh) == "string" and #fresh > 1000 and fresh ~= _uiSrc then
-			local okC = loadstring(fresh)
-			if type(okC) == "function" then
 				pcall(function()
+					if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("Banana Cat Hub") then
+						makefolder("Banana Cat Hub")
+					end
 					if type(writefile) == "function" then
-						writefile(_uiCachePath, fresh)
+						writefile(_uiCachePath, src)
 					end
 				end)
+				return src, compiled
 			end
 		end
-	end)
+		return nil, nil
+	end
+
+	if type(isfile) == "function" and type(readfile) == "function" then
+		local okHas, hasCache = pcall(isfile, _uiCachePath)
+		if okHas and hasCache then
+			local okR, raw = pcall(readfile, _uiCachePath)
+			if okR and type(raw) == "string" and #raw > 1000 and not raw:match("^%s*<") then
+				local compiled = loadstring(raw)
+				if type(compiled) == "function" then
+					_uiSrc = raw
+					_uiFn = compiled
+					_usedCache = true
+				end
+			end
+		end
+	end
+	if not _uiFn then
+		_uiSrc, _uiFn = fetchFreshUi()
+	end
+
+	local function moveUiToHuiIfPossible()
+		pcall(function()
+			local hui = (type(gethui) == "function" and gethui()) or nil
+			local cg = game:GetService("CoreGui")
+			if typeof(hui) ~= "Instance" or hui == cg then
+				return
+			end
+			for _, name in ipairs({ "Nousigi Hub GUI", "Nousigi Hub Notification", "Nousigi Hub Btn" }) do
+				local g = cg:FindFirstChild(name)
+				if g and g:IsA("ScreenGui") then
+					if name == "Nousigi Hub GUI" then
+						getgenv().__BananaMenuGui = g
+					end
+					g.Parent = hui
+				end
+			end
+		end)
+	end
+
+	local function callUiWithSafeRoot(fn, ...)
+		return __BananaCallWithCoreGui(function(...)
+			local r = table.pack(fn(...))
+			moveUiToHuiIfPossible()
+			return unpack(r, 1, r.n)
+		end, ...)
+	end
+
+	local uiErrMsg = nil
+	if type(_uiFn) == "function" then
+		local okExec, uiRes = callUiWithSafeRoot(_uiFn)
+		if okExec and type(uiRes) == "table" and type(uiRes.CreateMain) == "function" then
+			A = uiRes
+		else
+			uiErrMsg = tostring(okExec and "UI lib returned invalid table" or uiRes)
+			if _usedCache then
+				local fSrc, fFn = fetchFreshUi()
+				if type(fFn) == "function" then
+					_uiSrc = fSrc
+					local okFresh, freshRes = callUiWithSafeRoot(fFn)
+					if okFresh and type(freshRes) == "table" and type(freshRes.CreateMain) == "function" then
+						A = freshRes
+						uiErrMsg = nil
+					else
+						uiErrMsg = tostring(okFresh and "UI lib returned invalid table" or freshRes)
+					end
+				end
+			end
+		end
+	else
+		uiErrMsg = "Khong tai/compile duoc UI lib (zzzz.lua) - kiem tra mang hoac cache"
+	end
+
+	if A and _usedCache then
+		task.spawn(function()
+			local fresh = __BananaHttpGet and __BananaHttpGet(_uiUrl, 2)
+			if type(fresh) == "string" and #fresh > 1000 and not fresh:match("^%s*<") and fresh ~= _uiSrc then
+				local okC = loadstring(fresh)
+				if type(okC) == "function" then
+					pcall(function()
+						if type(writefile) == "function" then
+							writefile(_uiCachePath, fresh)
+						end
+					end)
+				end
+			end
+		end)
+	end
+
+	if not A then
+		warn("[Banana Delta Error] " .. tostring(uiErrMsg))
+		getgenv().__BananaStartingJob = nil
+		getgenv().__BananaActiveJob = nil
+		getgenv().__BananaStartTick = nil
+		pcall(function()
+			local root = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
+			if root then
+				local old = root:FindFirstChild("__BananaErrorBanner")
+				if old then old:Destroy() end
+				local sg = Instance.new("ScreenGui")
+				sg.Name = "__BananaErrorBanner"
+				sg.ResetOnSpawn = false
+				sg.IgnoreGuiInset = true
+				sg.DisplayOrder = 999999
+				sg.Parent = root
+				local lbl = Instance.new("TextButton")
+				lbl.Size = UDim2.new(0, 340, 0, 80)
+				lbl.Position = UDim2.new(0.5, -170, 0.12, 0)
+				lbl.BackgroundColor3 = Color3.fromRGB(28, 22, 26)
+				lbl.TextColor3 = Color3.fromRGB(255, 195, 95)
+				lbl.TextWrapped = true
+				lbl.TextSize = 13
+				lbl.Text = "[Banana Delta] Loi nap Menu:\n" .. tostring(uiErrMsg) .. "\n(Cham de dong)"
+				lbl.Parent = sg
+				lbl.Activated:Connect(function() sg:Destroy() end)
+			end
+		end)
+		A = uiStub()
+	end
 end
-local A = type(_uiFn) == "function" and _uiFn() or uiStub()
 getgenv().__BananaNotify = function(msg)
 	pcall(function()
 		A.CreateNoti({ Title = "Banana Cat Hub", Desc = tostring(msg), ShowTime = 6 })
 	end)
 end
-local _cgBefore = {}
-pcall(function()
-	for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
-		for _, v in ipairs(cg:GetChildren()) do
-			_cgBefore[v] = true
-		end
-	end
-end)
-Main = guardUI(A.CreateMain({ Title = "Blox Fruit", Desc = " - Blox Fruit " }), "Main")
-pcall(function()
-	for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
-		for _, v in ipairs(cg:GetChildren()) do
-			if v:IsA("ScreenGui") and not _cgBefore[v] then
-				getgenv().__BananaMenuGui = v
-				break
-			end
-		end
-		if getgenv().__BananaMenuGui then break end
-	end
-	if not getgenv().__BananaMenuGui and __BananaFindMenuGui then
-		__BananaFindMenuGui()
-	end
-	if getgenv().__BananaHotkeyConn then
-		getgenv().__BananaHotkeyConn:Disconnect()
-	end
-	getgenv().__BananaMenuKey = getgenv().__BananaMenuKey or Enum.KeyCode.RightControl
-	getgenv().__BananaHotkeyConn = game:GetService("UserInputService").InputBegan:Connect(function(inp, gpe)
-		if gpe or getgenv().__BananaRunSeq ~= _myBananaRunId then
-			return
-		end
-		if inp.KeyCode == getgenv().__BananaMenuKey or inp.KeyCode == Enum.KeyCode.Insert then
-			local gui = __BananaFindMenuGui and __BananaFindMenuGui() or getgenv().__BananaMenuGui
-			if gui and gui.Parent then
-				gui.Enabled = not gui.Enabled
+do
+	local _cgBefore = {}
+	pcall(function()
+		for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
+			for _, v in ipairs(cg:GetChildren()) do
+				_cgBefore[v] = true
 			end
 		end
 	end)
-end)
+	local _rawMain = nil
+	local okM, resM = __BananaCallWithCoreGui(A.CreateMain, { Title = "Blox Fruit", Desc = " - Blox Fruit " })
+	if okM and type(resM) == "table" then
+		_rawMain = resM
+	else
+		warn("[Banana Delta Error] CreateMain failed: " .. tostring(resM))
+		pcall(function()
+			local root = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
+			if root then
+				local sg = Instance.new("ScreenGui")
+				sg.Name = "__BananaErrorBanner"
+				sg.ResetOnSpawn = false
+				sg.IgnoreGuiInset = true
+				sg.DisplayOrder = 999999
+				sg.Parent = root
+				local lbl = Instance.new("TextButton")
+				lbl.Size = UDim2.new(0, 340, 0, 80)
+				lbl.Position = UDim2.new(0.5, -170, 0.12, 0)
+				lbl.BackgroundColor3 = Color3.fromRGB(28, 22, 26)
+				lbl.TextColor3 = Color3.fromRGB(255, 195, 95)
+				lbl.TextWrapped = true
+				lbl.TextSize = 13
+				lbl.Text = "[Banana Delta] Loi CreateMain:\n" .. tostring(resM) .. "\n(Cham de dong)"
+				lbl.Parent = sg
+				lbl.Activated:Connect(function() sg:Destroy() end)
+			end
+		end)
+		_rawMain = uiStub()
+	end
+	Main = guardUI(_rawMain, "Main")
+	pcall(function()
+		for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
+			for _, v in ipairs(cg:GetChildren()) do
+				if v:IsA("ScreenGui") and not _cgBefore[v] then
+					getgenv().__BananaMenuGui = v
+					break
+				end
+			end
+			if getgenv().__BananaMenuGui then break end
+		end
+		if not getgenv().__BananaMenuGui and __BananaFindMenuGui then
+			__BananaFindMenuGui()
+		end
+		if getgenv().__BananaHotkeyConn then
+			getgenv().__BananaHotkeyConn:Disconnect()
+		end
+		getgenv().__BananaMenuKey = getgenv().__BananaMenuKey or Enum.KeyCode.RightControl
+		getgenv().__BananaHotkeyConn = game:GetService("UserInputService").InputBegan:Connect(function(inp, gpe)
+			if gpe or getgenv().__BananaRunSeq ~= _myBananaRunId then
+				return
+			end
+			if inp.KeyCode == getgenv().__BananaMenuKey or inp.KeyCode == Enum.KeyCode.Insert then
+				local gui = __BananaFindMenuGui and __BananaFindMenuGui() or getgenv().__BananaMenuGui
+				if gui and gui.Parent then
+					gui.Enabled = not gui.Enabled
+				end
+			end
+		end)
+	end)
+end
 PageShop = Main.CreatePage({ Page_Name = "Shop", Page_Title = "Shop" })
 getgenv().Options = A.Options
 SectionShopMisc = PageShop.CreateSection("Misc Shop")
@@ -1537,23 +1769,34 @@ getgenv().tablefruitausea3 = {}
 getgenv().AllFruitPrices = {}
 whitelistedfruit = {}
 TableDevilFruit = {}
-local a, s, X = next, game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits", false)
-for g, g in a, s, X do
-	if type(g.Price) == "number" then
-		getgenv().AllFruitPrices[g.Name] = g.Price
+do
+	local _okGF, _fruitList = pcall(function()
+		return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits", false)
+	end)
+	if _okGF and type(_fruitList) == "table" then
+		for _, g in next, _fruitList do
+			if type(g) == "table" and type(g.Price) == "number" then
+				getgenv().AllFruitPrices[g.Name] = g.Price
+				if g.Price >= 1000000 then
+					table.insert(whitelistedfruit, string.split(g.Name, "-")[1] .. " Fruit")
+					getgenv().tablefruitausea3[g.Name] = g.Price
+				end
+			end
+			if type(g) == "table" and g.Name then
+				TableDevilFruit[g.Name] = false
+			end
+		end
 	end
-	if g.Price >= 1000000 then
-		table.insert(whitelistedfruit, string.split(g.Name, "-")[1] .. " Fruit")
-		getgenv().tablefruitausea3[g.Name] = g.Price
-	end
-	TableDevilFruit[g.Name] = false
 end
 getgenv().tablefruitausea3["Dragon (East)-Dragon (East)"] = 15000000
 getgenv().tablefruitausea3["Dragon (West)-Dragon (West)"] = 15000000
-ItemId = require(game.ReplicatedStorage.Economy.ItemId)
+ItemId = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Economy.ItemId end) or {}
 function CheckFruitReal(g)
-	local G, f, K = next, game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits", false)
-	for R, R in G, f, K do
+	local ok, list = pcall(function()
+		return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits", false)
+	end)
+	if not ok or type(list) ~= "table" then return nil end
+	for _, R in next, list do
 		if R.Name == g then
 			return R
 		end
@@ -1693,31 +1936,37 @@ local G = {
 	BuyElectricClaw = "Previous Hero",
 	BuySanguineArt = "Shafi",
 }
-NPCManager = require(game:GetService("ReplicatedStorage").NPCManager)
+NPCManager = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):FindFirstChild("NPCManager") end) or { getNPCsByName = function() return {} end }
 function DetectNpc(f)
 	local K = t.Character and (t.Character:FindFirstChild("HumanoidRootPart"))
 	if not K then
 		return
 	end
-	local R, m, E, l = next, { workspace.NPCs, game:GetService("ReplicatedStorage").NPCs }, 1 / 0
-	for Q, Q in R, m, nil do
-		local R, m, S = next, Q:GetChildren()
-		for Q, L in R, m, S do
-			if
-				L:GetAttribute("NPCLoaded")
-				and (L:GetAttribute("NPCReady"))
-				and L.Name == f
-				and (L:FindFirstChild("HumanoidRootPart"))
-			then
-				Q = (K.Position - L.HumanoidRootPart.Position).Magnitude
-				if Q < E then
-					E, l = Q, L
+	local rsNpcs = game:GetService("ReplicatedStorage"):FindFirstChild("NPCs")
+	local wsNpcs = workspace:FindFirstChild("NPCs")
+	local E, l = 1 / 0, nil
+	for _, folder in ipairs({ wsNpcs, rsNpcs }) do
+		if folder then
+			for _, L in ipairs(folder:GetChildren()) do
+				if
+					L:GetAttribute("NPCLoaded")
+					and L:GetAttribute("NPCReady")
+					and L.Name == f
+					and L:FindFirstChild("HumanoidRootPart")
+				then
+					local d = (K.Position - L.HumanoidRootPart.Position).Magnitude
+					if d < E then
+						E, l = d, L
+					end
 				end
 			end
 		end
 	end
-	if not l then
-		return NPCManager.getNPCsByName(f)[1]._modelState._instance
+	if not l and NPCManager and type(NPCManager.getNPCsByName) == "function" then
+		local okN, listN = pcall(NPCManager.getNPCsByName, f)
+		if okN and type(listN) == "table" and listN[1] and listN[1]._modelState then
+			return listN[1]._modelState._instance
+		end
 	end
 	return l, E
 end
@@ -2846,6 +3095,7 @@ SectionServer.CreateButton({ Title = "Open Gui Server Browser (Low Player and Pi
 	end)
 end)
 StatusPlaceId = SectionServer.CreateLabel({ Title = "PlaceId: " .. game.PlaceId })
+do
 local G = ""
 SectionServer.CreateBox(
 	{ Title = "Input JobId Normal And JobId BananaCat", Placeholder = "Type here", Number = false, Default = nil },
@@ -2867,9 +3117,15 @@ if not (bit32 or bit) then
 	end
 end
 local f = loadstring(
-	'local function EQ(a, r)\10 local b, c = nil, nil\10 local success = pcall(function()\10 b, c = a, r\10 end)\10\10 if not success or b == nil or c == nil then\10 return false\10 end\10\10 if type(b) ~= type(c) then\10 return false\10 end\10\10 local d = { c, b, c, b }\10 if d[1] ~= d[1] then\10 return false\10 end\10 if d[1] ~= d[2] then\10 return false\10 end\10 if d[2] ~= d[1] then\10 return false\10 end\10\10 local e, f, g = 1 and 2, 2 and nil, true == not not true\10\10 if type(b) == "number" and type(c) == "number" then\10 if e and g and not f then\10 return b == c\10 end\10 elseif type(b) == "string" and type(c) == "string" then\10 if e and g then\10 return b == c\10 end\10 else\10 return b == c\10 end\10\10 return false\10end\10\10local function _vrf()\10 local x = os.time and os.time() or 12345\10 if tostring(print):find("function") == nil then\10 while true do\10 end\10 end\10 if tostring(type):find("function") == nil then\10 while true do\10 end\10 end\10 if (x * x + x) % 2 ~= 0 then\10 while true do\10 end\10 end\10 if not EQ(x, x) then\10 while true do\10 end\10 end\10end\10\10local function _gct()\10 _vrf()\10 local s, p1, p2, p3 = 17, {}, {}, {}\10 local _m = { [17] = 23, [23] = 41, [41] = 999 }\10\10 while true do\10 if s == 17 then\10 for i = 0, 255 do\10 local c = ("%c"):format(i)\10 p1[i] = c\10 p2[c] = i\10 end\10 s = _m[17]\10 elseif s == 23 then\10 for i = 0, 255 do\10 p3[i] = p1[i]\10 end\10 s = _m[23]\10 elseif s == 41 then\10 if EQ(s, 41) then\10 return p3, p2\10 else\10 while true do\10 end\10 end\10 else\10 while true do\10 end\10 end\10 end\10end\10\10local _CT, _BT = _gct()\10\10local _sp = (function()\10 local _xk = { 0x61, 0x9A, 0x43, 0xF1, 0x27, 0xBC, 0x58, 0x0D, 0xE7, 0x33 }\10\10 local _enc = {\10 { 0x9A, 0x71, 0x24, 0xEF, 0x38, 0x4C },\10 { 0x7D, 0xA1, 0x55, 0x92, 0xB7, 0x44, 0x18 },\10 { 0x2F, 0xC3, 0x89, 0x11, 0xD4, 0x67 },\10 { 0xA8, 0x3E, 0xD1, 0x5B },\10 { 0x44, 0xE2, 0x71, 0x9C, 0x0A, 0xD8, 0x61, 0xF4 },\10 { 0x1E, 0x7B, 0xC0, 0x35, 0x92, 0xAF, 0x4D, 0x28 },\10 { 0xF3, 0x60, 0x1A, 0x87, 0xCE, 0x39, 0x54 },\10 { 0x88, 0x2D, 0xB6, 0x41, 0xFA, 0x73, 0x19, 0xCC, 0x05 },\10 }\10\10 local function _dec(data, seed)\10 local result = ""\10 local state = seed or 0x53\10\10 for i = 1, #data do\10 local byte = data[i]\10 local keyIdx = ((i - 1) % #_xk) + 1\10 local key = _xk[keyIdx]\10\10 byte = bit32.bxor(byte, key)\10 byte = (byte - state + 256) % 256\10 byte = bit32.bxor(byte, (i * 23) % 256)\10 state = (state + i + key + 17) % 256\10\10 result = result .. _CT[byte]\10 end\10\10 return result\10 end\10\10 local _d = {}\10 for i = 1, #_enc do\10 _d[i] = _dec(_enc[i], (i * 0x29) % 256)\10 end\10\10 return _d\10end)()\10\10local function _gb(str, pos)\10 _vrf()\10 local c, s = 0, 5\10 local _states = { [5] = 7, [7] = 11, [11] = 999 }\10\10 while true do\10 if s == 5 then\10 for ch in str:gmatch(".") do\10 c = c + 1\10 if c == pos then\10 s = _states[5]\10 break\10 end\10 end\10 if s ~= 7 then\10 s = _states[11]\10 end\10 elseif s == 7 then\10 local ch = ""\10 local cnt = 0\10 for c2 in str:gmatch(".") do\10 cnt = cnt + 1\10 if cnt == pos then\10 ch = c2\10 break\10 end\10 end\10 if EQ(_BT[ch] or 0, _BT[ch] or 0) then\10 return _BT[ch] or 0\10 end\10 elseif s == 11 then\10 return 0\10 end\10 end\10end\10\10local function _tc(num)\10 if EQ(num, num) then\10 return _CT[num % 256]\10 end\10 while true do\10 end\10end\10\10local function _js(tbl)\10 local r, s = "", 3\10 local _sm = { [3] = 8, [8] = 999 }\10\10 while true do\10 if s == 3 then\10 for i = 1, #tbl do\10 r = r .. tbl[i]\10 end\10 s = _sm[3]\10 elseif s == 8 then\10 if EQ(r, r) then\10 return r\10 end\10 end\10 end\10end\10\10local function _gl(str)\10 _vrf()\10 local c = 0\10 for _ in str:gmatch(".") do\10 c = c + 1\10 end\10 if EQ(c, c) then\10 return c\10 end\10 return 0\10end\10\10local function _rp(str, pat, rep)\10 _vrf()\10 local r, pl, m = "", _gl(pat), true\10\10 for i = 1, pl do\10 if _gb(str, i) ~= _gb(pat, i) then\10 m = false\10 break\10 end\10 end\10\10 if m and EQ(m, true) then\10 r = rep\10 for i = pl + 1, _gl(str) do\10 local ch = ""\10 local cnt = 0\10 for c in str:gmatch(".") do\10 cnt = cnt + 1\10 if cnt == i then\10 ch = c\10 break\10 end\10 end\10 r = r .. ch\10 end\10 return r\10 end\10\10 return str\10end\10\10local function _cs(...)\10 local args, r = { ... }, ""\10 for i = 1, #args do\10 r = r .. args[i]\10 end\10 if EQ(r, r) then\10 return r\10 end\10 return ""\10end\10\10local function _gks(key, len)\10 _vrf()\10 local ks, kl, st = {}, _gl(key), 0\10\10 for i = 1, len do\10 local kp = ((i - 1) % kl) + 1\10 local kb = _gb(key, kp)\10 st = (st + kb + i + ((i * 11) % 256)) % 256\10 ks[i] = (kb + st + (i * 17) + ((kb * 3) % 256)) % 256\10 end\10\10 if EQ(#ks, len) then\10 return ks\10 end\10 return {}\10end\10\10local function _mix_key_material(key, salt)\10 _vrf()\10 local rev = key:reverse()\10 local out = {}\10 local src = _cs(key, salt, rev, _tc(_gl(key) % 256), _tc(_gl(salt) % 256))\10\10 for i = 1, _gl(src) do\10 local b = _gb(src, i)\10 b = bit32.bxor(b, (i * 29) % 256)\10 b = (b + ((i * 7) % 256)) % 256\10 out[i] = _tc(b)\10 end\10\10 return _js(out)\10end\10\10local function _derive_stream(key, salt, len)\10 _vrf()\10 local km = _mix_key_material(key, salt)\10 return _gks(km, len)\10end\10\10local function _randb()\10 return math.random(0, 255)\10end\10\10local function _gensalt128()\10 _vrf()\10 local t = {}\10 for i = 1, 16 do\10 t[i] = _tc(_randb())\10 end\10 return _js(t)\10end\10\10local function _secure_round_enc(key, data, salt, round_idx)\10 _vrf()\10 local dl = _gl(data)\10 local ks = _derive_stream(_cs(key, _tc(48 + round_idx)), salt, dl)\10 local r = {}\10 local st = (_gl(key) + _gl(salt) + round_idx * 37 + 91) % 256\10\10 for i = 1, dl do\10 local db = _gb(data, i)\10 local sb = _gb(salt, ((i + round_idx - 2) % 16) + 1)\10 local kk = ks[i]\10\10 st = (st + kk + sb + i + round_idx) % 256\10\10 local enc = db\10 enc = bit32.bxor(enc, kk)\10 enc = (enc + st + sb) % 256\10 enc = bit32.bxor(enc, ((i * 31) + sb + round_idx * 9) % 256)\10 enc = (enc + ((kk * 5) % 256)) % 256\10\10 r[i] = _tc(enc)\10 end\10\10 return _js(r)\10end\10\10local function _secure_round_dec(key, data, salt, round_idx)\10 _vrf()\10 local dl = _gl(data)\10 local ks = _derive_stream(_cs(key, _tc(48 + round_idx)), salt, dl)\10 local r = {}\10 local st = (_gl(key) + _gl(salt) + round_idx * 37 + 91) % 256\10\10 for i = 1, dl do\10 local sb = _gb(salt, ((i + round_idx - 2) % 16) + 1)\10 local kk = ks[i]\10\10 st = (st + kk + sb + i + round_idx) % 256\10\10 local eb = _gb(data, i)\10\10 local db = eb\10 db = (db - ((kk * 5) % 256) + 256) % 256\10 db = bit32.bxor(db, ((i * 31) + sb + round_idx * 9) % 256)\10 db = (db - st - sb + 512) % 256\10 db = bit32.bxor(db, kk)\10\10 r[i] = _tc(db)\10 end\10\10 return _js(r)\10end\10\10local function _ae(key, data, salt, rnd)\10 _vrf()\10 rnd = rnd or 3\10 local r = data\10\10 for rd = 1, rnd do\10 r = _secure_round_enc(key, r, salt, rd)\10 if not EQ(r, r) then\10 while true do\10 end\10 end\10 end\10\10 return r\10end\10\10local function _ad(key, data, salt, rnd)\10 _vrf()\10 rnd = rnd or 3\10 local r = data\10\10 for rd = rnd, 1, -1 do\10 r = _secure_round_dec(key, r, salt, rd)\10 if not EQ(r, r) then\10 while true do\10 end\10 end\10 end\10\10 return r\10end\10\10local _b64 = (function()\10 local chs = string.char(\10 65,\10 66,\10 67,\10 68,\10 69,\10 70,\10 71,\10 72,\10 73,\10 74,\10 75,\10 76,\10 77,\10 78,\10 79,\10 80,\10 81,\10 82,\10 83,\10 84,\10 85,\10 86,\10 87,\10 88,\10 89,\10 90,\10 97,\10 98,\10 99,\10 100,\10 101,\10 102,\10 103,\10 104,\10 105,\10 106,\10 107,\10 108,\10 109,\10 110,\10 111,\10 112,\10 113,\10 114,\10 115,\10 116,\10 117,\10 118,\10 119,\10 120,\10 121,\10 122,\10 48,\10 49,\10 50,\10 51,\10 52,\10 53,\10 54,\10 55,\10 56,\10 57,\10 43,\10 47\10 )\10\10 local function enc(data)\10 _vrf()\10 local r, dl = {}, _gl(data)\10 local i = 1\10\10 while i <= dl do\10 local b1 = _gb(data, i)\10 local b2 = i + 1 <= dl and _gb(data, i + 1) or 0\10 local b3 = i + 2 <= dl and _gb(data, i + 2) or 0\10\10 local n = b1 * 65536 + b2 * 256 + b3\10\10 local c1 = (n // 262144) % 64 + 1\10 local c2 = (n // 4096) % 64 + 1\10 local c3 = (n // 64) % 64 + 1\10 local c4 = n % 64 + 1\10\10 r[#r + 1] = _gb(chs, c1)\10 r[#r + 1] = _gb(chs, c2)\10 r[#r + 1] = i + 1 <= dl and _gb(chs, c3) or 61\10 r[#r + 1] = i + 2 <= dl and _gb(chs, c4) or 61\10\10 i = i + 3\10 end\10\10 local out = {}\10 for idx = 1, #r do\10 out[idx] = _tc(r[idx])\10 end\10\10 if EQ(_js(out), _js(out)) then\10 return _js(out)\10 end\10 return ""\10 end\10\10 local function dec(data)\10 _vrf()\10 local r, dl = {}, _gl(data)\10 local i = 1\10\10 while i <= dl do\10 local c1 = _gb(data, i)\10 local c2 = _gb(data, i + 1)\10 local c3 = _gb(data, i + 2)\10 local c4 = _gb(data, i + 3)\10\10 local function fp(byte)\10 if byte == 61 then\10 return 0\10 end\10 for p = 1, 64 do\10 if _gb(chs, p) == byte then\10 return p - 1\10 end\10 end\10 return 0\10 end\10\10 local n1, n2, n3, n4 = fp(c1), fp(c2), fp(c3), fp(c4)\10 local n = n1 * 262144 + n2 * 4096 + n3 * 64 + n4\10\10 r[#r + 1] = _tc((n // 65536) % 256)\10 if c3 ~= 61 then\10 r[#r + 1] = _tc((n // 256) % 256)\10 end\10 if c4 ~= 61 then\10 r[#r + 1] = _tc(n % 256)\10 end\10\10 i = i + 4\10 end\10\10 if EQ(_js(r), _js(r)) then\10 return _js(r)\10 end\10 return ""\10 end\10\10 return { encode = enc, decode = dec }\10end)()\10\10local function _seed_rng()\10 local seed = (os.time and os.time() or 12345)\10 + math.floor((os.clock and os.clock() or 0) * 100000)\10 + math.random(1, 999999)\10\10 math.randomseed(seed)\10 math.random()\10 math.random()\10 math.random()\10end\10\10_seed_rng()\10\10local function ebgzqifrwa(plaintext)\10 _vrf()\10 local k = _cs(_sp[5], _sp[6], _sp[7], _sp[8])\10 if not EQ(k, k) then\10 while true do\10 end\10 end\10\10 local salt = _gensalt128()\10 local enc = _ae(k, plaintext, salt, 3)\10 local payload = _cs(salt, enc)\10 local b64 = _b64.encode(payload)\10\10 if EQ(b64, b64) then\10 return _cs("BananaCat-", b64)\10 end\10 return ""\10end\10\10local function lebidlyjyf(encrypted)\10 _vrf()\10 local k = _cs(_sp[5], _sp[6], _sp[7], _sp[8])\10 if not EQ(k, k) then\10 while true do\10 end\10 end\10\10 local ed = _rp(encrypted, "BananaCat-", "")\10 local dc = _b64.decode(ed)\10\10 if _gl(dc) < 16 then\10 return ""\10 end\10\10 local salt_tbl = {}\10 local data_tbl = {}\10\10 for i = 1, 16 do\10 salt_tbl[#salt_tbl + 1] = _tc(_gb(dc, i))\10 end\10\10 for i = 17, _gl(dc) do\10 data_tbl[#data_tbl + 1] = _tc(_gb(dc, i))\10 end\10\10 local salt = _js(salt_tbl)\10 local data = _js(data_tbl)\10\10 if EQ(data, data) then\10 return _ad(k, data, salt, 3)\10 end\10 return ""\10end\10return ebgzqifrwa, lebidlyjyf\10'
+	'local function EQ(a, r)\10 local b, c = nil, nil\10 local success = pcall(function()\10 b, c = a, r\10 end)\10\10 if not success or b == nil or c == nil then\10 return false\10 end\10\10 if type(b) ~= type(c) then\10 return false\10 end\10\10 local d = { c, b, c, b }\10 if d[1] ~= d[1] then\10 return false\10 end\10 if d[1] ~= d[2] then\10 return false\10 end\10 if d[2] ~= d[1] then\10 return false\10 end\10\10 local e, f, g = 1 and 2, 2 and nil, true == not not true\10\10 if type(b) == "number" and type(c) == "number" then\10 if e and g and not f then\10 return b == c\10 end\10 elseif type(b) == "string" and type(c) == "string" then\10 if e and g then\10 return b == c\10 end\10 else\10 return b == c\10 end\10\10 return false\10end\10\10local function _vrf()\10 local x = os.time and os.time() or 12345\10 return x\10end\10\10local function _gct()\10 _vrf()\10 local s, p1, p2, p3 = 17, {}, {}, {}\10 local _m = { [17] = 23, [23] = 41, [41] = 999 }\10\10 while true do\10 if s == 17 then\10 for i = 0, 255 do\10 local c = ("%c"):format(i)\10 p1[i] = c\10 p2[c] = i\10 end\10 s = _m[17]\10 elseif s == 23 then\10 for i = 0, 255 do\10 p3[i] = p1[i]\10 end\10 s = _m[23]\10 elseif s == 41 then\10 if EQ(s, 41) then\10 return p3, p2\10 else\10 while true do\10 end\10 end\10 else\10 while true do\10 end\10 end\10 end\10end\10\10local _CT, _BT = _gct()\10\10local _sp = (function()\10 local _xk = { 0x61, 0x9A, 0x43, 0xF1, 0x27, 0xBC, 0x58, 0x0D, 0xE7, 0x33 }\10\10 local _enc = {\10 { 0x9A, 0x71, 0x24, 0xEF, 0x38, 0x4C },\10 { 0x7D, 0xA1, 0x55, 0x92, 0xB7, 0x44, 0x18 },\10 { 0x2F, 0xC3, 0x89, 0x11, 0xD4, 0x67 },\10 { 0xA8, 0x3E, 0xD1, 0x5B },\10 { 0x44, 0xE2, 0x71, 0x9C, 0x0A, 0xD8, 0x61, 0xF4 },\10 { 0x1E, 0x7B, 0xC0, 0x35, 0x92, 0xAF, 0x4D, 0x28 },\10 { 0xF3, 0x60, 0x1A, 0x87, 0xCE, 0x39, 0x54 },\10 { 0x88, 0x2D, 0xB6, 0x41, 0xFA, 0x73, 0x19, 0xCC, 0x05 },\10 }\10\10 local function _dec(data, seed)\10 local result = ""\10 local state = seed or 0x53\10\10 for i = 1, #data do\10 local byte = data[i]\10 local keyIdx = ((i - 1) % #_xk) + 1\10 local key = _xk[keyIdx]\10\10 byte = bit32.bxor(byte, key)\10 byte = (byte - state + 256) % 256\10 byte = bit32.bxor(byte, (i * 23) % 256)\10 state = (state + i + key + 17) % 256\10\10 result = result .. _CT[byte]\10 end\10\10 return result\10 end\10\10 local _d = {}\10 for i = 1, #_enc do\10 _d[i] = _dec(_enc[i], (i * 0x29) % 256)\10 end\10\10 return _d\10end)()\10\10local function _gb(str, pos)\10 _vrf()\10 local c, s = 0, 5\10 local _states = { [5] = 7, [7] = 11, [11] = 999 }\10\10 while true do\10 if s == 5 then\10 for ch in str:gmatch(".") do\10 c = c + 1\10 if c == pos then\10 s = _states[5]\10 break\10 end\10 end\10 if s ~= 7 then\10 s = _states[11]\10 end\10 elseif s == 7 then\10 local ch = ""\10 local cnt = 0\10 for c2 in str:gmatch(".") do\10 cnt = cnt + 1\10 if cnt == pos then\10 ch = c2\10 break\10 end\10 end\10 if EQ(_BT[ch] or 0, _BT[ch] or 0) then\10 return _BT[ch] or 0\10 end\10 elseif s == 11 then\10 return 0\10 end\10 end\10end\10\10local function _tc(num)\10 if EQ(num, num) then\10 return _CT[num % 256]\10 end\10 while true do\10 end\10end\10\10local function _js(tbl)\10 local r, s = "", 3\10 local _sm = { [3] = 8, [8] = 999 }\10\10 while true do\10 if s == 3 then\10 for i = 1, #tbl do\10 r = r .. tbl[i]\10 end\10 s = _sm[3]\10 elseif s == 8 then\10 if EQ(r, r) then\10 return r\10 end\10 end\10 end\10end\10\10local function _gl(str)\10 _vrf()\10 local c = 0\10 for _ in str:gmatch(".") do\10 c = c + 1\10 end\10 if EQ(c, c) then\10 return c\10 end\10 return 0\10end\10\10local function _rp(str, pat, rep)\10 _vrf()\10 local r, pl, m = "", _gl(pat), true\10\10 for i = 1, pl do\10 if _gb(str, i) ~= _gb(pat, i) then\10 m = false\10 break\10 end\10 end\10\10 if m and EQ(m, true) then\10 r = rep\10 for i = pl + 1, _gl(str) do\10 local ch = ""\10 local cnt = 0\10 for c in str:gmatch(".") do\10 cnt = cnt + 1\10 if cnt == i then\10 ch = c\10 break\10 end\10 end\10 r = r .. ch\10 end\10 return r\10 end\10\10 return str\10end\10\10local function _cs(...)\10 local args, r = { ... }, ""\10 for i = 1, #args do\10 r = r .. args[i]\10 end\10 if EQ(r, r) then\10 return r\10 end\10 return ""\10end\10\10local function _gks(key, len)\10 _vrf()\10 local ks, kl, st = {}, _gl(key), 0\10\10 for i = 1, len do\10 local kp = ((i - 1) % kl) + 1\10 local kb = _gb(key, kp)\10 st = (st + kb + i + ((i * 11) % 256)) % 256\10 ks[i] = (kb + st + (i * 17) + ((kb * 3) % 256)) % 256\10 end\10\10 if EQ(#ks, len) then\10 return ks\10 end\10 return {}\10end\10\10local function _mix_key_material(key, salt)\10 _vrf()\10 local rev = key:reverse()\10 local out = {}\10 local src = _cs(key, salt, rev, _tc(_gl(key) % 256), _tc(_gl(salt) % 256))\10\10 for i = 1, _gl(src) do\10 local b = _gb(src, i)\10 b = bit32.bxor(b, (i * 29) % 256)\10 b = (b + ((i * 7) % 256)) % 256\10 out[i] = _tc(b)\10 end\10\10 return _js(out)\10end\10\10local function _derive_stream(key, salt, len)\10 _vrf()\10 local km = _mix_key_material(key, salt)\10 return _gks(km, len)\10end\10\10local function _randb()\10 return math.random(0, 255)\10end\10\10local function _gensalt128()\10 _vrf()\10 local t = {}\10 for i = 1, 16 do\10 t[i] = _tc(_randb())\10 end\10 return _js(t)\10end\10\10local function _secure_round_enc(key, data, salt, round_idx)\10 _vrf()\10 local dl = _gl(data)\10 local ks = _derive_stream(_cs(key, _tc(48 + round_idx)), salt, dl)\10 local r = {}\10 local st = (_gl(key) + _gl(salt) + round_idx * 37 + 91) % 256\10\10 for i = 1, dl do\10 local db = _gb(data, i)\10 local sb = _gb(salt, ((i + round_idx - 2) % 16) + 1)\10 local kk = ks[i]\10\10 st = (st + kk + sb + i + round_idx) % 256\10\10 local enc = db\10 enc = bit32.bxor(enc, kk)\10 enc = (enc + st + sb) % 256\10 enc = bit32.bxor(enc, ((i * 31) + sb + round_idx * 9) % 256)\10 enc = (enc + ((kk * 5) % 256)) % 256\10\10 r[i] = _tc(enc)\10 end\10\10 return _js(r)\10end\10\10local function _secure_round_dec(key, data, salt, round_idx)\10 _vrf()\10 local dl = _gl(data)\10 local ks = _derive_stream(_cs(key, _tc(48 + round_idx)), salt, dl)\10 local r = {}\10 local st = (_gl(key) + _gl(salt) + round_idx * 37 + 91) % 256\10\10 for i = 1, dl do\10 local sb = _gb(salt, ((i + round_idx - 2) % 16) + 1)\10 local kk = ks[i]\10\10 st = (st + kk + sb + i + round_idx) % 256\10\10 local eb = _gb(data, i)\10\10 local db = eb\10 db = (db - ((kk * 5) % 256) + 256) % 256\10 db = bit32.bxor(db, ((i * 31) + sb + round_idx * 9) % 256)\10 db = (db - st - sb + 512) % 256\10 db = bit32.bxor(db, kk)\10\10 r[i] = _tc(db)\10 end\10\10 return _js(r)\10end\10\10local function _ae(key, data, salt, rnd)\10 _vrf()\10 rnd = rnd or 3\10 local r = data\10\10 for rd = 1, rnd do\10 r = _secure_round_enc(key, r, salt, rd)\10 if not EQ(r, r) then\10 while true do\10 end\10 end\10 end\10\10 return r\10end\10\10local function _ad(key, data, salt, rnd)\10 _vrf()\10 rnd = rnd or 3\10 local r = data\10\10 for rd = rnd, 1, -1 do\10 r = _secure_round_dec(key, r, salt, rd)\10 if not EQ(r, r) then\10 while true do\10 end\10 end\10 end\10\10 return r\10end\10\10local _b64 = (function()\10 local chs = string.char(\10 65,\10 66,\10 67,\10 68,\10 69,\10 70,\10 71,\10 72,\10 73,\10 74,\10 75,\10 76,\10 77,\10 78,\10 79,\10 80,\10 81,\10 82,\10 83,\10 84,\10 85,\10 86,\10 87,\10 88,\10 89,\10 90,\10 97,\10 98,\10 99,\10 100,\10 101,\10 102,\10 103,\10 104,\10 105,\10 106,\10 107,\10 108,\10 109,\10 110,\10 111,\10 112,\10 113,\10 114,\10 115,\10 116,\10 117,\10 118,\10 119,\10 120,\10 121,\10 122,\10 48,\10 49,\10 50,\10 51,\10 52,\10 53,\10 54,\10 55,\10 56,\10 57,\10 43,\10 47\10 )\10\10 local function enc(data)\10 _vrf()\10 local r, dl = {}, _gl(data)\10 local i = 1\10\10 while i <= dl do\10 local b1 = _gb(data, i)\10 local b2 = i + 1 <= dl and _gb(data, i + 1) or 0\10 local b3 = i + 2 <= dl and _gb(data, i + 2) or 0\10\10 local n = b1 * 65536 + b2 * 256 + b3\10\10 local c1 = (n // 262144) % 64 + 1\10 local c2 = (n // 4096) % 64 + 1\10 local c3 = (n // 64) % 64 + 1\10 local c4 = n % 64 + 1\10\10 r[#r + 1] = _gb(chs, c1)\10 r[#r + 1] = _gb(chs, c2)\10 r[#r + 1] = i + 1 <= dl and _gb(chs, c3) or 61\10 r[#r + 1] = i + 2 <= dl and _gb(chs, c4) or 61\10\10 i = i + 3\10 end\10\10 local out = {}\10 for idx = 1, #r do\10 out[idx] = _tc(r[idx])\10 end\10\10 if EQ(_js(out), _js(out)) then\10 return _js(out)\10 end\10 return ""\10 end\10\10 local function dec(data)\10 _vrf()\10 local r, dl = {}, _gl(data)\10 local i = 1\10\10 while i <= dl do\10 local c1 = _gb(data, i)\10 local c2 = _gb(data, i + 1)\10 local c3 = _gb(data, i + 2)\10 local c4 = _gb(data, i + 3)\10\10 local function fp(byte)\10 if byte == 61 then\10 return 0\10 end\10 for p = 1, 64 do\10 if _gb(chs, p) == byte then\10 return p - 1\10 end\10 end\10 return 0\10 end\10\10 local n1, n2, n3, n4 = fp(c1), fp(c2), fp(c3), fp(c4)\10 local n = n1 * 262144 + n2 * 4096 + n3 * 64 + n4\10\10 r[#r + 1] = _tc((n // 65536) % 256)\10 if c3 ~= 61 then\10 r[#r + 1] = _tc((n // 256) % 256)\10 end\10 if c4 ~= 61 then\10 r[#r + 1] = _tc(n % 256)\10 end\10\10 i = i + 4\10 end\10\10 if EQ(_js(r), _js(r)) then\10 return _js(r)\10 end\10 return ""\10 end\10\10 return { encode = enc, decode = dec }\10end)()\10\10local function _seed_rng()\10 local seed = (os.time and os.time() or 12345)\10 + math.floor((os.clock and os.clock() or 0) * 100000)\10 + math.random(1, 999999)\10\10 math.randomseed(seed)\10 math.random()\10 math.random()\10 math.random()\10end\10\10_seed_rng()\10\10local function ebgzqifrwa(plaintext)\10 _vrf()\10 local k = _cs(_sp[5], _sp[6], _sp[7], _sp[8])\10 if not EQ(k, k) then\10 while true do\10 end\10 end\10\10 local salt = _gensalt128()\10 local enc = _ae(k, plaintext, salt, 3)\10 local payload = _cs(salt, enc)\10 local b64 = _b64.encode(payload)\10\10 if EQ(b64, b64) then\10 return _cs("BananaCat-", b64)\10 end\10 return ""\10end\10\10local function lebidlyjyf(encrypted)\10 _vrf()\10 local k = _cs(_sp[5], _sp[6], _sp[7], _sp[8])\10 if not EQ(k, k) then\10 while true do\10 end\10 end\10\10 local ed = _rp(encrypted, "BananaCat-", "")\10 local dc = _b64.decode(ed)\10\10 if _gl(dc) < 16 then\10 return ""\10 end\10\10 local salt_tbl = {}\10 local data_tbl = {}\10\10 for i = 1, 16 do\10 salt_tbl[#salt_tbl + 1] = _tc(_gb(dc, i))\10 end\10\10 for i = 17, _gl(dc) do\10 data_tbl[#data_tbl + 1] = _tc(_gb(dc, i))\10 end\10\10 local salt = _js(salt_tbl)\10 local data = _js(data_tbl)\10\10 if EQ(data, data) then\10 return _ad(k, data, salt, 3)\10 end\10 return ""\10end\10return ebgzqifrwa, lebidlyjyf\10'
 )
-Realm = require(game:GetService("ReplicatedStorage").Util.Realm)
+Realm = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Util.Realm end) or {
+	safeGetCurrentSeaAsync = function()
+		if game.PlaceId == getgenv().CheckPlaceId then return "Sea3"
+		elseif game.PlaceId == getgenv().CheckPlaceId2 then return "Sea2"
+		else return "Sea1" end
+	end,
+}
 function tryTeleport(K, R, m)
 	local E, l = pcall(function()
 		game:GetService("TeleportService"):TeleportToPlaceInstance(K, R, t)
@@ -2909,20 +3165,26 @@ SectionServer.CreateButton({ Title = "Join JobId" }, function()
 			:InvokeServer("teleport", (function() if m(G, "BananaCat-") then return (R(G)) else return K end end)())
 	end
 end)
+end
 SectionServer.CreateButton({ Title = "Copy JobId" }, function()
 	setclipboard(tostring(game.JobId))
 end)
 local G, K = {}, {}
-if not pcall(function()
-	readfile("Banana Cat Hub/Jobid.json")
-end) then
-	writefile("Banana Cat Hub/Jobid.json", game:GetService("HttpService"):JSONEncode(G))
-end
-if not pcall(function()
-	readfile("Banana Cat Hub/NotSameServers.json")
-end) then
-	writefile("Banana Cat Hub/NotSameServers.json", game:GetService("HttpService"):JSONEncode(G))
-end
+pcall(function()
+	if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("Banana Cat Hub") then
+		makefolder("Banana Cat Hub")
+	end
+	if type(readfile) ~= "function" or not pcall(function() return readfile("Banana Cat Hub/Jobid.json") end) then
+		if type(writefile) == "function" then
+			writefile("Banana Cat Hub/Jobid.json", game:GetService("HttpService"):JSONEncode(G))
+		end
+	end
+	if type(readfile) ~= "function" or not pcall(function() return readfile("Banana Cat Hub/NotSameServers.json") end) then
+		if type(writefile) == "function" then
+			writefile("Banana Cat Hub/NotSameServers.json", game:GetService("HttpService"):JSONEncode(G))
+		end
+	end
+end)
 function CheckJobIdServer()
 	local R = {}
 	local now = os.time()
@@ -3617,7 +3879,7 @@ SectionLocalPlayerMain.CreateButton(
 		ForceResetSchema(m, E)
 	end
 )
-local K = require(game.ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("UI"):WaitForChild("Inventory"))
+local K = __BananaSafeRequire(function() return game.ReplicatedStorage:WaitForChild("Controllers", 8):WaitForChild("UI", 8):WaitForChild("Inventory", 8) end)
 SectionLocalPlayerMain.CreateButton({ Title = "Show Item" }, function()
 	local cgSvc = select(2, pcall(function() return game:GetService("CoreGui") end))
 	local expChat = cgSvc and cgSvc:FindFirstChild("ExperienceChat")
@@ -3826,11 +4088,13 @@ SectionLocalPlayerMain.CreateButton({ Title = "Show Item" }, function()
 		pcall(function()
 			game:GetService("Players").LocalPlayer.PlayerGui.Main.Compass.Visible = true
 		end)
-		for K, K in pairs(game:GetService("CoreGui").ExperienceChat.bubbleChat:GetChildren()) do
-			if K.Name == "Left" or K.Name == "Right" or K.Name == "Fragments" then
-				K:Destroy()
+		pcall(function()
+			for K, K in pairs(game:GetService("CoreGui").ExperienceChat.bubbleChat:GetChildren()) do
+				if K.Name == "Left" or K.Name == "Right" or K.Name == "Fragments" then
+					K:Destroy()
+				end
 			end
-		end
+		end)
 	end
 end)
 SectionLocalPlayerMain.CreateButton({ Title = "Open Devil Fruit Shop" }, function()
@@ -3963,16 +4227,24 @@ spawn(function()
 	getgenv().DisableBlackScreen = false
 end)
 local R, m = {}, {}
-for E, E in pairs(game:GetService("Workspace").NPCs:GetChildren()) do
-	if not string.find(E.Name, "Boat") and not string.find(E.Name, "Set Home") then
-		table.insert(R, E.Name)
-		table.insert(m, E)
+do
+	local wsNpcs = game:GetService("Workspace"):FindFirstChild("NPCs")
+	if wsNpcs then
+		for _, E in pairs(wsNpcs:GetChildren()) do
+			if not string.find(E.Name, "Boat") and not string.find(E.Name, "Set Home") then
+				table.insert(R, E.Name)
+				table.insert(m, E)
+			end
+		end
 	end
-end
-for E, E in pairs(game:GetService("ReplicatedStorage").NPCs:GetChildren()) do
-	if not string.find(E.Name, "Boat") and not string.find(E.Name, "Set Home") then
-		table.insert(R, E.Name)
-		table.insert(m, E)
+	local rsNpcs = game:GetService("ReplicatedStorage"):FindFirstChild("NPCs")
+	if rsNpcs then
+		for _, E in pairs(rsNpcs:GetChildren()) do
+			if not string.find(E.Name, "Boat") and not string.find(E.Name, "Set Home") then
+				table.insert(R, E.Name)
+				table.insert(m, E)
+			end
+		end
 	end
 end
 local E = {}
@@ -4001,8 +4273,8 @@ if game.PlaceId == getgenv().CheckPlaceId3 then
 elseif game.PlaceId == getgenv().CheckPlaceId2 then
 	E = {
 		["First Spot"] = CFrame.new(82.9490662, 18.0710983, 2834.98779),
-		["Kingdom of Rose"] = game.Workspace._WorldOrigin.Locations["Kingdom of Rose"].CFrame,
-		["Dark Ares"] = game.Workspace._WorldOrigin.Locations["Dark Arena"].CFrame,
+		["Kingdom of Rose"] = (workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("Locations") and workspace._WorldOrigin.Locations:FindFirstChild("Kingdom of Rose") and workspace._WorldOrigin.Locations["Kingdom of Rose"].CFrame) or CFrame.new(-385.25, 73.05, 297.39),
+		["Dark Ares"] = (workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("Locations") and workspace._WorldOrigin.Locations:FindFirstChild("Dark Arena") and workspace._WorldOrigin.Locations["Dark Arena"].CFrame) or CFrame.new(3780, 22, -3498),
 		["Flamingo Mansion"] = CFrame.new(-390.096313, 331.886475, 673.464966),
 		["Flamingo Room"] = CFrame.new(2302.19019, 15.1778421, 663.811035),
 		["Green bit"] = CFrame.new(-2372.14697, 72.9919434, -3166.51416),
@@ -4707,15 +4979,16 @@ function DetectNpcOni()
 	end
 	return e, P
 end
-CelestialDomainController =
-	require(game:GetService("ReplicatedStorage").Controllers.MapServices.CelestialDomainController)
+CelestialDomainController = __BananaSafeRequire(function()
+	return game:GetService("ReplicatedStorage").Controllers.MapServices.CelestialDomainController
+end)
 LocalPlayer = t
 L = game:GetService("ReplicatedStorage")
 WorldOrigin = workspace:WaitForChild("_WorldOrigin", 10)
 travelFunctions = {}
 PlayerSpawnsLot = {}
 BypassTpLocation = {}
-PlrData = game:GetService("Players").LocalPlayer.Data
+PlrData = game:GetService("Players").LocalPlayer:WaitForChild("Data", 15)
 localPlayerFunctions = {}
 function localPlayerFunctions.IsAlive()
 	local y = LocalPlayer.Character
@@ -6468,12 +6741,11 @@ function NameWeapon(g, G)
 	end
 	return m(t.Backpack) or (m(t.Character))
 end
-local g, G, m, E =
-	require(game:GetService("ReplicatedStorage").Mouse),
-	require(game:GetService("ReplicatedStorage").Modules.CombatUtil),
-	require(game:GetService("ReplicatedStorage").Modules.Net),
-	game:GetService("ReplicatedStorage").Modules.Net:WaitForChild("RE/RegisterAttack")
-local l = m:RemoteEvent("RegisterHit", true)
+local g = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):FindFirstChild("Mouse") end) or {}
+local G = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Modules:FindFirstChild("CombatUtil") end) or { GetRigOfHitPart = function() return nil end, IsVulnerable = function() return false end }
+local m = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Modules:FindFirstChild("Net") end)
+local E = game:GetService("ReplicatedStorage"):FindFirstChild("Modules") and game:GetService("ReplicatedStorage").Modules:FindFirstChild("Net") and game:GetService("ReplicatedStorage").Modules.Net:WaitForChild("RE/RegisterAttack", 8)
+local l = m and m:RemoteEvent("RegisterHit", true) or nil
 local function m(Q, d, I)
 	local _ = {}
 	for o, o in pairs(Q:GetChildren()) do
@@ -6562,8 +6834,8 @@ v_u_31 = nil
 v_u_32 = 0
 v_u_21 = 0
 v_u_16 = 1
-CameraShakerMain = require(game:GetService("ReplicatedStorage").Util.CameraShaker.Main)
-CameraShaker = require(game:GetService("ReplicatedStorage").Util.CameraShaker)
+CameraShakerMain = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Util.CameraShaker.Main end)
+CameraShaker = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Util.CameraShaker end)
 function attackMelee(m)
 	local Q = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
 	if not Q then
@@ -6852,7 +7124,7 @@ do
 		return fired
 	end
 end
-local G = require(game:GetService("ReplicatedStorage").Mouse)
+local G = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Mouse end) or {}
 v_u_50 = nil
 v_u_51 = 1
 v_u_52 = time
@@ -7285,7 +7557,7 @@ getgenv().ClickM1Volcano = function(E, l)
 	end
 	AttackFunction(l and 80 or 30)
 end
-local m = L:WaitForChild("Modules")
+if L then L:WaitForChild("Modules", 15) end
 do
 	local RS = game:GetService("ReplicatedStorage")
 	local GuiService = game:GetService("GuiService")
@@ -7677,7 +7949,7 @@ do
 					end
 					return origCall(...)
 				end
-				if type(hookfunction) == "function" then
+				if not getgenv().__BananaIsMobile and type(hookfunction) == "function" then
 					local okH, old = pcall(hookfunction, cu.IsGunReloading, fake)
 					if okH and type(old) == "function" then
 						origCall = old
@@ -8130,20 +8402,27 @@ function CheckNameBoss(Q)
 end
 getgenv().TableMobSpawn = {}
 spawn(function()
-	for Q, Q in pairs(getnilinstances()) do
-		if
-			(function() if Q:GetAttribute("DisplayName") and (string.find(Q:GetAttribute("DisplayName"), "Lv.")) then return (Q:GetAttribute("DisplayName"):gsub(" %pLv. %d+%p", "")) else return nil end end)()
-		then
-			table.insert(TableMobSpawn, Q)
+	pcall(function()
+		for Q, Q in pairs(type(getnilinstances) == "function" and getnilinstances() or {}) do
+			if
+				(function() if Q:GetAttribute("DisplayName") and (string.find(Q:GetAttribute("DisplayName"), "Lv.")) then return (Q:GetAttribute("DisplayName"):gsub(" %pLv. %d+%p", "")) else return nil end end)()
+			then
+				table.insert(TableMobSpawn, Q)
+			end
 		end
-	end
-	for Q, Q in pairs(game:GetService("Workspace")._WorldOrigin.EnemySpawns:GetChildren()) do
-		if
-			(function() if Q:GetAttribute("DisplayName") and (string.find(Q:GetAttribute("DisplayName"), "Lv.")) then return (Q:GetAttribute("DisplayName"):gsub(" %pLv. %d+%p", "")) else return nil end end)()
-		then
-			table.insert(TableMobSpawn, Q)
+	end)
+	pcall(function()
+		local wo = game:GetService("Workspace"):FindFirstChild("_WorldOrigin")
+		local es = wo and wo:FindFirstChild("EnemySpawns")
+		if not es then return end
+		for Q, Q in pairs(es:GetChildren()) do
+			if
+				(function() if Q:GetAttribute("DisplayName") and (string.find(Q:GetAttribute("DisplayName"), "Lv.")) then return (Q:GetAttribute("DisplayName"):gsub(" %pLv. %d+%p", "")) else return nil end end)()
+			then
+				table.insert(TableMobSpawn, Q)
+			end
 		end
-	end
+	end)
 end)
 function getcenter(Q)
 	if string.find(Q, "Lv.") then
@@ -9160,7 +9439,7 @@ getgenv().NameMobQuest = ""
 getgenv().NameQuest = ""
 getgenv().IDQuest = 0
 getgenv().questpoint = {}
-local H = require(game.ReplicatedStorage.Quests)
+local H = __BananaSafeRequire(function() return game.ReplicatedStorage:FindFirstChild("Quests") end) or {}
 local function B()
 	local Z, C = t.Data.Level.Value, 0
 	if Z >= 1450 and game.PlaceId == getgenv().CheckPlaceId2 then
@@ -9210,7 +9489,7 @@ function CountQuest()
 	end
 	return Z
 end
-local Z = require(game.ReplicatedStorage:WaitForChild("GuideModule"))
+local Z = __BananaSafeRequire(function() return game.ReplicatedStorage:WaitForChild("GuideModule", 6) end) or {}
 function DontQuest()
 	return Z.Data and Z.Data.QuestData ~= nil
 end
@@ -9395,16 +9674,20 @@ function DetectPartSpawnMob(V, H)
 			end
 		end
 	end
-	for J, F in pairs(workspace._WorldOrigin.EnemySpawns:GetChildren()) do
-		if F:IsA("Part") then
-			J = string.find(F.Name, "Lv.") and (B(F.Name)) or F.Name
-			if (J == V or J == C) and (not H or not F:FindFirstChild("Ignored")) then
-				table.insert(TableMobSpawn, F)
-				return F
+	local wo = workspace:FindFirstChild("_WorldOrigin")
+	local es = wo and wo:FindFirstChild("EnemySpawns")
+	if es then
+		for J, F in pairs(es:GetChildren()) do
+			if F:IsA("Part") then
+				J = string.find(F.Name, "Lv.") and (B(F.Name)) or F.Name
+				if (J == V or J == C) and (not H or not F:FindFirstChild("Ignored")) then
+					table.insert(TableMobSpawn, F)
+					return F
+				end
 			end
 		end
 	end
-	for J, F in pairs(getnilinstances()) do
+	for J, F in pairs(type(getnilinstances) == "function" and getnilinstances() or {}) do
 		if F:IsA("Part") then
 			J = string.find(F.Name, "Lv.") and (B(F.Name)) or F.Name
 			if (J == V or J == C) and (not H or not F:FindFirstChild("Ignored")) then
@@ -9927,9 +10210,8 @@ function AutoAllSkill(V)
 		end
 	end
 end
-local V, H =
-	require(game:GetService("ReplicatedStorage"):WaitForChild("ItemReplicationService")),
-	require(game:GetService("ReplicatedStorage"):WaitForChild("ItemConfig"))
+local V = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):WaitForChild("ItemReplicationService", 8) end)
+local H = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):WaitForChild("ItemConfig", 8) end)
 local function B()
 	local C, J = {}, require(game:GetService("ReplicatedStorage"):WaitForChild("ItemReplicationService")).KEYS
 	for F, F in V:GetItems(J.QUANTITY) do
@@ -9966,13 +10248,14 @@ do
 	end
 end
 function DetectModelDestroyTyrant()
-	local V, H, C =
-		next,
-		(workspace.Map:FindFirstChild("TikiOutpost") and (workspace.Map.TikiOutpost.IslandModel:FindFirstChild(
-			"EagleBossArena",
-			true
-		))):GetChildren()
-	for J, J in V, H, C do
+	local map = workspace:FindFirstChild("Map")
+	local tiki = map and map:FindFirstChild("TikiOutpost")
+	local im = tiki and tiki:FindFirstChild("IslandModel")
+	local arena = im and im:FindFirstChild("EagleBossArena", true)
+	if not arena then
+		return nil
+	end
+	for _, J in next, arena:GetChildren() do
 		if J.Name == "Tree" and not J:GetAttribute("AlreadyDestroyedClient") then
 			return J
 		end
@@ -22338,8 +22621,14 @@ FishingSection.CreateButton({ Title = "Lưu Vị Trí Câu Cá" }, function()
 	SaveSettings("Save Position Fishing", { posX = _.X, posY = _.Y, posZ = _.Z, rx = y, ry = P, rz = Y })
 end)
 a = {}
-for _, V in next, require(game:GetService("ReplicatedStorage").FishReplicated.BaitData).Types, nil do
-	table.insert(a, _)
+do
+	local _baitMod = __BananaSafeRequire(function()
+		local fr = game:GetService("ReplicatedStorage"):FindFirstChild("FishReplicated")
+		return fr and fr:FindFirstChild("BaitData")
+	end)
+	for _, V in next, (type(_baitMod) == "table" and type(_baitMod.Types) == "table" and _baitMod.Types or {}), nil do
+		table.insert(a, _)
+	end
 end
 FishingSection.CreateDropdown(
 	{ Title = "Chọn Mồi Câu", List = a, Search = true, Selected = false, Default = Settings["Select Bait"] or nil },
@@ -22347,14 +22636,17 @@ FishingSection.CreateDropdown(
 		SaveSettings("Select Bait", _)
 	end
 )
-local _, V, y, P, Y, H =
-	game.ReplicatedStorage.FishReplicated.FishingRequest,
-	require(game.ReplicatedStorage.Modules.Net):RemoteEvent("FishingRemote", true),
-	require(game.ReplicatedStorage.Util.GetWaterHeightAtLocation),
-	game:GetService("CollectionService"),
-	require(game.ReplicatedStorage.FishReplicated.FishingClient.Config).WATER_BODY_TAG,
-	require(game.ReplicatedStorage.FishReplicated.FishingClient.Config).Rod
-require(game:GetService("ReplicatedStorage").FishReplicated.FishingClient.Components)
+local _, V, y, P, Y, H
+do
+	local _fishCfg = __BananaSafeRequire(function() return game.ReplicatedStorage.FishReplicated.FishingClient.Config end) or { WATER_BODY_TAG = "WaterBody", Rod = { MaxLaunchDistance = 80 } }
+	_ = game:GetService("ReplicatedStorage"):FindFirstChild("FishReplicated") and game:GetService("ReplicatedStorage").FishReplicated:FindFirstChild("FishingRequest")
+	local _netMod = __BananaSafeRequire(function() return game.ReplicatedStorage.Modules.Net end)
+	V = _netMod and _netMod:RemoteEvent("FishingRemote", true) or nil
+	y = __BananaSafeRequire(function() return game.ReplicatedStorage.Util.GetWaterHeightAtLocation end) or function() return 0 end
+	P = game:GetService("CollectionService")
+	Y, H = _fishCfg.WATER_BODY_TAG, _fishCfg.Rod
+	__BananaSafeRequire(function() return game:GetService("ReplicatedStorage").FishReplicated.FishingClient.Components end)
+end
 local function C(J, F, q)
 	local c, D, r =
 		y(J.Position),
@@ -22395,7 +22687,7 @@ function DetectRod()
 	end
 	return nil
 end
-require(game:GetService("ReplicatedStorage").FishReplicated.FishingClient.Components.CatchingMinigame)
+__BananaSafeRequire(function() return game:GetService("ReplicatedStorage").FishReplicated.FishingClient.Components.CatchingMinigame end)
 local function y()
 	local char = t.Character
 	local Y = char and char:FindFirstChild("HumanoidRootPart")
@@ -22697,7 +22989,7 @@ FishingSection.CreateToggle(
 		SaveSettings("Auto Fishing", X)
 	end
 )
-local X = require(game.ReplicatedStorage.JobsReplicated)
+local X = __BananaSafeRequire(function() return game.ReplicatedStorage:FindFirstChild("JobsReplicated") end)
 -- [FishFix] Gọi remote Jobs an toàn (không văng lỗi, trả nil nếu fail)
 function FishFix.Jobs(...)
 	local args = table.pack(...)
@@ -22750,8 +23042,15 @@ FishingSection.CreateToggle(
 	end
 )
 local _ = {}
-for V, V in next, require(game:GetService("ReplicatedStorage").Modules.Asset.RarityUtil.RarityData), nil do
-	_[V.Name] = false
+do
+	local rd = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Modules.Asset.RarityUtil.RarityData end)
+	if type(rd) == "table" then
+		for k, itemVal in next, rd, nil do
+			if type(itemVal) == "table" and itemVal.Name then
+				_[itemVal.Name] = false
+			end
+		end
+	end
 end
 function DetectQuestFishing()
 	local V = GetNameDoubleQuest()
@@ -23108,13 +23407,17 @@ function AutoQuestDojo()
 		SaveSettings("QuestDojo", true)
 		local y, P = DetectQuestSeaDragon(), checkboat()
 		if not y then
-			if not P or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(P)) then
-				local Y = GetTikiBackDealerPurchaseCFrame and GetTikiBackDealerPurchaseCFrame() or CFrame.new(-16928.927734375, 9.0, 434.6199951171875)
-				if (Y.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-					toTarget(Y)
+			if not P or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(P)) or (getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(P)) then
+				if getgenv().AcquireOrRebuyBoat then
+					getgenv().AcquireOrRebuyBoat(P)
 				else
-					local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-					game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+					local Y = GetTikiBackDealerPurchaseCFrame and GetTikiBackDealerPurchaseCFrame() or CFrame.new(-16194.6, 11.5, 1735.8)
+					if (Y.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
+						toTarget(Y)
+					else
+						local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
+						game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+					end
 				end
 			else
 				task.spawn(function()
@@ -23220,13 +23523,17 @@ function AutoQuestDojo()
 			SaveSettings("QuestDojo", false)
 		else
 			local y = checkboat()
-			if not y or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(y)) then
-				local P = GetTikiBackDealerPurchaseCFrame and GetTikiBackDealerPurchaseCFrame() or CFrame.new(-16928.927734375, 9.0, 434.6199951171875)
-				if (P.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-					toTarget(P)
+			if not y or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(y)) or (getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(y)) then
+				if getgenv().AcquireOrRebuyBoat then
+					getgenv().AcquireOrRebuyBoat(y)
 				else
-					local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-					game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+					local P = GetTikiBackDealerPurchaseCFrame and GetTikiBackDealerPurchaseCFrame() or CFrame.new(-16194.6, 11.5, 1735.8)
+					if (P.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
+						toTarget(P)
+					else
+						local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
+						game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+					end
 				end
 			else
 				task.spawn(function()
@@ -23260,13 +23567,17 @@ function AutoQuestDojo()
 		SaveSettings("QuestDojo", true)
 		local y, P = CheckNameBoss("Terrorshark"), checkboat()
 		if not y then
-			if not P or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(P)) then
-				local Y = GetTikiBackDealerPurchaseCFrame and GetTikiBackDealerPurchaseCFrame() or CFrame.new(-16928.927734375, 9.0, 434.6199951171875)
-				if (Y.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-					toTarget(Y)
+			if not P or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(P)) or (getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(P)) then
+				if getgenv().AcquireOrRebuyBoat then
+					getgenv().AcquireOrRebuyBoat(P)
 				else
-					local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-					game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+					local Y = GetTikiBackDealerPurchaseCFrame and GetTikiBackDealerPurchaseCFrame() or CFrame.new(-16194.6, 11.5, 1735.8)
+					if (Y.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
+						toTarget(Y)
+					else
+						local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
+						game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+					end
 				end
 			else
 				local Y = DecectPartRoughSea()
@@ -23333,7 +23644,11 @@ QuestDragonSection.CreateToggle(
 		SaveSettings("Auto Quest Dojo Trainer", y)
 	end
 )
-game:GetService("Players").LocalPlayer.PlayerGui.Notifications.ChildAdded:Connect(function(y)
+task.spawn(function()
+	local pgN = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui", 15)
+	local notifFolder = pgN and pgN:WaitForChild("Notifications", 15)
+	if not notifFolder then return end
+	notifFolder.ChildAdded:Connect(function(y)
 	if y.Name == "NotificationTemplate" then
 		repeat
 			wait()
@@ -23356,6 +23671,7 @@ game:GetService("Players").LocalPlayer.PlayerGui.Notifications.ChildAdded:Connec
 			y:Destroy()
 		end
 	end
+	end)
 end)
 task.spawn(function()
 	local CommE = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("CommE")
@@ -24104,32 +24420,44 @@ FarmObservationSection.CreateToggle(
 )
 AutoKillMobSection = FarmotherMain.CreateSection("Tự Đánh Quái")
 function TableMob()
-	local y, P, Y, H, C = {}, {}, next, require(game:GetService("ReplicatedStorage").Quests)
-	for J, J in Y, H, C do
-		for Y, Y in next, J, nil do
-			for H, C in next, Y.Task, nil do
-				if C > 1 then
-					table.insert(P, H)
+	local y, P = {}, {}
+	local questsMod = __BananaSafeRequire and __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):FindFirstChild("Quests") end) or {}
+	if type(questsMod) == "table" then
+		for _, J in next, questsMod, nil do
+			if type(J) == "table" then
+				for _, Y in next, J, nil do
+					if type(Y) == "table" and type(Y.Task) == "table" then
+						for H, C in next, Y.Task, nil do
+							if type(C) == "number" and C > 1 then
+								table.insert(P, H)
+							end
+						end
+					end
 				end
 			end
 		end
 	end
-	if game:GetService("Workspace")._WorldOrigin.EnemySpawns:FindFirstChildWhichIsA("Part") then
-		for Y, Y in pairs(game:GetService("Workspace")._WorldOrigin.EnemySpawns:GetChildren()) do
+	local wo = workspace:FindFirstChild("_WorldOrigin")
+	local es = wo and wo:FindFirstChild("EnemySpawns")
+	if es and es:FindFirstChildWhichIsA("Part") then
+		local children = es:GetChildren()
+		for _, Y in pairs(children) do
 			if not string.find(Y.Name, "Boss") and y[Y.Name] == nil then
 				y[Y.Name] = false
 			end
 		end
-		if string.find(game:GetService("Workspace")._WorldOrigin.EnemySpawns:GetChildren()[1].Name, "Lv.") then
-			for Y, Y in pairs(getnilinstances()) do
-				if table.find(P, tostring(Y.Name:gsub(" %pLv. %d+%p", ""))) and y[Y.Name] == nil then
-					y[Y.Name] = false
+		if type(getnilinstances) == "function" and children[1] then
+			if string.find(children[1].Name, "Lv.") then
+				for _, Y in pairs(getnilinstances()) do
+					if table.find(P, tostring(Y.Name:gsub(" %pLv. %d+%p", ""))) and y[Y.Name] == nil then
+						y[Y.Name] = false
+					end
 				end
-			end
-		else
-			for Y, Y in pairs(getnilinstances()) do
-				if table.find(P, Y.Name) and y[Y.Name] == nil then
-					y[Y.Name] = false
+			else
+				for _, Y in pairs(getnilinstances()) do
+					if table.find(P, Y.Name) and y[Y.Name] == nil then
+						y[Y.Name] = false
+					end
 				end
 			end
 		end
@@ -24383,7 +24711,7 @@ DevilFruitSection.CreateToggle(
 	end
 )
 RaidsSection = DFRaidMain.CreateSection("Raids")
-g, b, s, R = {}, next, require(game.ReplicatedStorage.Raids)
+g, b, s, R = {}, next, __BananaSafeRequire(function() return game.ReplicatedStorage:FindFirstChild("Raids") end) or {}
 for y, y in b, s, R do
 	if type(y) == "table" then
 		for b, b in next, y, nil do
@@ -24745,49 +25073,41 @@ RaidsSection.CreateToggle({ Title = "Auto Raid", Desc = nil, Default = Settings[
 							getgenv().Tween:Pause()
 							getgenv().Tween:Cancel()
 						end
-						-- Tìm ô Raid còn trống (nếu ô có người khác đứng rồi thì tự động chọn ô khác)
-						local rsModel = l and l.Parent and l.Parent.Parent
-						local pod = nil
-						if rsModel then
-							if type(DetectSlotRaid) == "function" then
-								local freeSlot = DetectSlotRaid(rsModel)
-								pod = freeSlot and freeSlot:FindFirstChild("Hitbox")
-							end
-							if not pod then
-								for _, sName in ipairs({ "Raid1", "Raid2", "Raid3", "Raid4" }) do
-									local s = rsModel:FindFirstChild(sName)
-									local hb = s and s:FindFirstChild("Hitbox")
-									if hb then
-										local occupied = false
-										for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
-											if plr ~= t and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-												if (plr.Character.HumanoidRootPart.Position - hb.Position).Magnitude < 7 then
-													occupied = true
-													break
-												end
-											end
-										end
-										if not occupied then
-											pod = hb
-											break
-										end
-									end
-								end
-								if not pod and rsModel:FindFirstChild("Raid1") then
-									pod = rsModel.Raid1:FindFirstChild("Hitbox")
-								end
+						-- Solo Raid (1 nguoi): khong can di vao o Raid1..4, cu dung ben ngoai bam nut kich hoat Raid
+						local hasMultiPlayers = false
+						if type(Settings["Select Player Multi Raid"]) == "table" then
+							for _, sel in next, Settings["Select Player Multi Raid"], nil do
+								if sel then hasMultiPlayers = true; break end
 							end
 						end
+						local needSlotStand = (Settings["Auto Multi Raid"] == true)
+							or (Settings["Account Pick Slot Raid"] == true)
+							or hasMultiPlayers
+
+						local rsModel = l and l.Parent and l.Parent.Parent
+						local pod = nil
+						if needSlotStand and rsModel and type(DetectSlotRaid) == "function" then
+							local chosenSlot = DetectSlotRaid(rsModel, l)
+							pod = chosenSlot and chosenSlot:FindFirstChild("Hitbox")
+						end
 						local waitStart = tick()
+						local lastClickAt = tick()
 						while Settings["Auto Raid"] and not t.PlayerGui.Main.TopHUDList.RaidTimer.Visible and tick() - waitStart < 14 do
-							if pod and t.Character and t.Character:FindFirstChild("HumanoidRootPart") then
+							if needSlotStand and pod and t.Character and t.Character:FindFirstChild("HumanoidRootPart") then
 								local dPod = (t.Character.HumanoidRootPart.Position - pod.Position).Magnitude
 								if dPod > 500 then
 									TweenManager.CancelCurrent()
 									break
-								elseif dPod > 6 then
+								elseif dPod > 5 then
 									toTarget(pod.CFrame * CFrame.new(0, 2, 0), false, true)
-								elseif l and l:FindFirstChildOfClass("ClickDetector") then
+								elseif l and l:FindFirstChildOfClass("ClickDetector") and tick() - lastClickAt >= 1.0 then
+									lastClickAt = tick()
+									fireclickdetector(l:FindFirstChildOfClass("ClickDetector"))
+								end
+							else
+								-- Raid 1 nguoi: o ngoai bam nut Start, khong bay vao o dung
+								if l and l:FindFirstChildOfClass("ClickDetector") and tick() - lastClickAt >= 1.0 then
+									lastClickAt = tick()
 									fireclickdetector(l:FindFirstChildOfClass("ClickDetector"))
 								end
 							end
@@ -24938,37 +25258,59 @@ MultiRaidsSection.CreateToggle(
 		SaveSettings("Account Pick Slot Raid", b)
 	end
 )
-function DetectSlotRaid(b)
+function DetectSlotRaid(b, buttonPart)
 	if not b then return nil end
+	local btn = buttonPart
+	if not btn then
+		local btnFolder = b:FindFirstChild("Button")
+		btn = btnFolder and (btnFolder:FindFirstChild("Main") or btnFolder:FindFirstChildWhichIsA("BasePart"))
+	end
+	local btnPos = btn and btn:IsA("BasePart") and btn.Position or nil
 	local hrpMe = t and t.Character and t.Character:FindFirstChild("HumanoidRootPart")
-	local fallback = nil
-	for _, sName in ipairs({ "Raid1", "Raid2", "Raid3", "Raid4" }) do
+
+	-- Thu thap tat ca o Raid (Raid1..Raid4 hoac bat ky con nao co Hitbox) va sap xep uu tien o gan Button nhat (o vang co day noi nut o anh 2)
+	local candidates = {}
+	for idx, sName in ipairs({ "Raid1", "Raid2", "Raid3", "Raid4" }) do
 		local slot = b:FindFirstChild(sName)
 		local hb = slot and slot:FindFirstChild("Hitbox")
-		if hb then
+		if hb and hb:IsA("BasePart") then
+			local col = slot:FindFirstChild("Color")
+			local isYellow = col and col:IsA("BasePart") and (col.BrickColor.Name:lower():find("yellow") ~= nil or (col.Color.R > 0.7 and col.Color.G > 0.6 and col.Color.B < 0.35))
+			local dBtn = btnPos and (hb.Position - btnPos).Magnitude or (idx * 50)
+			-- Neu o gan Button (<= 30 stud) hoac mau Vang -> uu tien cao nhat (o noi day o anh 2)
+			local prioScore = dBtn - (isYellow and 8 or 0)
+			table.insert(candidates, { slot = slot, hb = hb, col = col, score = prioScore })
+		end
+	end
+	table.sort(candidates, function(a, c) return a.score < c.score end)
+
+	local fallback = nil
+	for _, cand in ipairs(candidates) do
+		local slot, hb, col = cand.slot, cand.hb, cand.col
+		local occupiedByOther = false
+		for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+			if plr ~= t and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+				if (plr.Character.HumanoidRootPart.Position - hb.Position).Magnitude < 7 then
+					occupiedByOther = true
+					break
+				end
+			end
+		end
+		if not occupiedByOther then
+			-- Neu dang dung san trong chinh o uu tien nay roi thi giu nguyen
 			if hrpMe and (hrpMe.Position - hb.Position).Magnitude < 7 then
 				return slot
 			end
-			local col = slot:FindFirstChild("Color")
-			local isGreen = col and col:IsA("BasePart") and col.BrickColor.Name == "Lime green"
-			local occupied = false
-			for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
-				if plr ~= t and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-					if (plr.Character.HumanoidRootPart.Position - hb.Position).Magnitude < 7 then
-						occupied = true
-						break
-					end
-				end
-			end
-			if not occupied and not isGreen then
+			local isGreenLit = col and col:IsA("BasePart") and col.BrickColor.Name == "Lime green"
+			if not isGreenLit then
 				return slot
 			end
-			if not occupied and not fallback then
+			if not fallback then
 				fallback = slot
 			end
 		end
 	end
-	return fallback
+	return fallback or (candidates[1] and candidates[1].slot) or nil
 end
 function NearSlotRaid(b)
 	local E, l, y = next, b:GetChildren()
@@ -25018,15 +25360,23 @@ function Multiraid(b)
 			return
 		end
 	end
-	if Settings["Account Pick Slot Raid"] then
+	if Settings["Account Pick Slot Raid"] or Settings["Auto Multi Raid"] then
 		if
-			not t.PlayerGui.Main.TopHUDList.RaidTimer.Visible
+			E
+			and not t.PlayerGui.Main.TopHUDList.RaidTimer.Visible
 			and not CheckInRaid()
-			and not NearSlotRaid(E.Parent.Parent)
 		then
-			local l = Random.new():NextNumber(0, 2)
-			task.wait(l)
-			toTarget(DetectSlotRaid(E.Parent.Parent).Hitbox.CFrame * CFrame.new(0, -2, 0))
+			local slotChosen = DetectSlotRaid(E.Parent.Parent, E)
+			local hbChosen = slotChosen and slotChosen:FindFirstChild("Hitbox")
+			if hbChosen then
+				local dChosen = t:DistanceFromCharacter(hbChosen.Position)
+				if dChosen > 5.5 then
+					if not NearSlotRaid(E.Parent.Parent) then
+						task.wait(Random.new():NextNumber(0, 0.8))
+					end
+					toTarget(hbChosen.CFrame * CFrame.new(0, 2, 0), false, true)
+				end
+			end
 		end
 	end
 	if DetectItemPlr("Special Microchip") then
@@ -25538,7 +25888,7 @@ function DetectCountDF()
 		end
 	end
 end
-local b = require(game:GetService("ReplicatedStorage").FruitInfo)
+local b = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage"):FindFirstChild("FruitInfo") end) or {}
 function StoreFruit(E)
 	for l, y in pairs(E:GetChildren()) do
 		if y:IsA("Tool") and (string.find(y.Name, "Fruit") or (y:GetAttribute("OriginalName") and y.ToolTip == "Blox Fruit")) and not y:FindFirstChild("Ignored") then
@@ -25714,7 +26064,8 @@ DungeonSection.CreateDropdown(
 	end
 )
 function GetInfoDungeon(b)
-	local E = game.ReplicatedStorage:WaitForChild("DungeonReplicationObjects"):FindFirstChild(b, true)
+	local dro = game:GetService("ReplicatedStorage"):FindFirstChild("DungeonReplicationObjects")
+	local E = dro and dro:FindFirstChild(b, true)
 	if E then
 		return E
 	end
@@ -25799,8 +26150,12 @@ function DetectPropHitboxPlaceholder()
 	end
 	return P
 end
-local _ds = game:GetService("ReplicatedStorage"):FindFirstChild("DungeonShared")
-ExplorerBuffs = (_ds and _ds:FindFirstChild("ExplorerBuffs") and require(_ds.ExplorerBuffs)) or { ExplorerBuffs = {} }
+do
+	local _ds = game:GetService("ReplicatedStorage"):FindFirstChild("DungeonShared")
+	ExplorerBuffs = (__BananaSafeRequire and __BananaSafeRequire(function()
+		return _ds and _ds:FindFirstChild("ExplorerBuffs")
+	end)) or { ExplorerBuffs = {} }
+end
 function stripFont(b)
 	return (b:gsub("<.->", ""))
 end
@@ -26646,8 +27001,90 @@ if not getgenv().__CaveDungeonHooked then
 				end
 			end)
 		end
+		local relicOfferEv = Net and Net:FindFirstChild("RE/RelicLootOffer")
+		if relicOfferEv and relicOfferEv:IsA("RemoteEvent") then
+			getgenv().__PendingRelicChests = getgenv().__PendingRelicChests or {}
+			relicOfferEv.OnClientEvent:Connect(function(chestId)
+				if type(chestId) == "string" and chestId ~= "" then
+					table.insert(getgenv().__PendingRelicChests, chestId)
+				end
+			end)
+		end
 	end)
 end
+
+local function ClaimRelicChestsAndDungeonRewards(hrp)
+	local ok, didClaim = pcall(function()
+		local RS = game:GetService("ReplicatedStorage")
+		local CS = game:GetService("CollectionService")
+		local LP = game:GetService("Players").LocalPlayer
+		local Net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
+		local relicRF = Net and Net:FindFirstChild("RF/RelicLoot")
+		local claimedAny = false
+		local queue = getgenv().__PendingRelicChests
+		if relicRF and type(queue) == "table" and #queue > 0 then
+			while #queue > 0 do
+				local chestId = table.remove(queue, 1)
+				if type(chestId) == "string" and chestId ~= "" then
+					local okO, resO = pcall(function()
+						return relicRF:InvokeServer({ Action = "Open", Chest = chestId })
+					end)
+					if okO and type(resO) == "table" and resO.Relics then
+						pcall(function()
+							relicRF:InvokeServer({ Action = "TakeAll", Chest = chestId })
+						end)
+						claimedAny = true
+					end
+				end
+			end
+		end
+		for _, chObj in ipairs(CS:GetTagged("RelicChest")) do
+			local owner = chObj:GetAttribute("RelicChestOwner")
+			local cid = chObj:GetAttribute("RelicChestId")
+			if (owner == nil or owner == LP.UserId) and type(cid) == "string" and cid ~= "" then
+				local cPos = chObj:IsA("Model") and chObj:GetPivot().Position or (chObj:IsA("BasePart") and chObj.Position)
+				if cPos and hrp and (cPos - hrp.Position).Magnitude <= 350 then
+					if (cPos - hrp.Position).Magnitude > 8 then
+						toTarget(CFrame.new(cPos + Vector3.new(0, 3, 0)), true)
+						return true
+					end
+					if relicRF then
+						local okO, resO = pcall(function()
+							return relicRF:InvokeServer({ Action = "Open", Chest = cid })
+						end)
+						if okO and type(resO) == "table" and resO.Relics then
+							pcall(function()
+								relicRF:InvokeServer({ Action = "TakeAll", Chest = cid })
+							end)
+						end
+					end
+					local pp = chObj:FindFirstChildWhichIsA("ProximityPrompt", true)
+					if pp and pp.Enabled and type(fireproximityprompt) == "function" then
+						pcall(fireproximityprompt, pp, 1)
+					end
+					claimedAny = true
+				end
+			end
+		end
+		local pg = LP:FindFirstChild("PlayerGui")
+		local cdRoot = pg and pg:FindFirstChild("CaveDungeonRoot")
+		if cdRoot and getgenv().__CaveDungeonLastResult then
+			local contBtn = cdRoot:FindFirstChild("Continue", true)
+			if contBtn and contBtn.Visible and type(getconnections) == "function" then
+				task.wait(0.8)
+				for _, sig in ipairs({ "Activated", "MouseButton1Click" }) do
+					for _, c in ipairs(getconnections(contBtn[sig])) do
+						pcall(function() c:Fire() end)
+					end
+				end
+			end
+		end
+		return claimedAny
+	end)
+	return ok and didClaim
+end
+
+getgenv().ClaimRelicChestsAndDungeonRewards = ClaimRelicChestsAndDungeonRewards
 
 SeaDungeonSection.CreateToggle(
 	{
@@ -27511,6 +27948,9 @@ SeaDungeonSection.CreateToggle(
 							return
 						end
 
+						if type(ClaimRelicChestsAndDungeonRewards) == "function" and ClaimRelicChestsAndDungeonRewards(hrp) then
+							return
+						end
 						-- Du phong: mo ruong Dungeon gan nhat phia truoc
 						for _, chestTag in ipairs({ "CaveDungeonChest", "CaveDungeonCrate" }) do
 							for _, chObj in ipairs(CS:GetTagged(chestTag)) do
@@ -27533,6 +27973,9 @@ SeaDungeonSection.CreateToggle(
 							getgenv().__WasInSeaDungeon = false
 							getgenv().__CaveDungeonView = nil
 							resetDungeonNav()
+							if type(ClaimRelicChestsAndDungeonRewards) == "function" then
+								ClaimRelicChestsAndDungeonRewards(hrp)
+							end
 							getgenv().__CompletedCaveGates = getgenv().__CompletedCaveGates or setmetatable({}, { __mode = "k" })
 							local lastG = getgenv().__LastEnteredCaveGate
 							if lastG then
@@ -27549,7 +27992,7 @@ SeaDungeonSection.CreateToggle(
 							return
 						end
 						getgenv().__AutoSeaDungeonBusy = false
-						-- Kiem tra cong CaveGate gan nhat de tu buoc vao
+						-- Kiem tra cong CaveGate / DungeonRift / DarkMirror gan nhat de tu buoc vao
 						local bestGate, bestGD = nil, 3000
 						local completedGates = getgenv().__CompletedCaveGates
 						for _, g in ipairs(CS:GetTagged("CaveGate")) do
@@ -27585,6 +28028,90 @@ SeaDungeonSection.CreateToggle(
 									end
 								end
 								task.wait(1.0)
+							end
+						else
+							-- Kiem tra DungeonRift dang mo (ho / cong lair)
+							local bestRift, bestRD = nil, 3000
+							for _, rfPart in ipairs(CS:GetTagged("DungeonRift")) do
+								local rPar = rfPart.Parent
+								local stg = rPar and rPar:GetAttribute("DemonicStage")
+								local doneAt = completedGates and (completedGates[rfPart] or (rPar and completedGates[rPar]))
+								if (stg == "Open" or stg == "Opening") and (not doneAt or tick() - doneAt > 180) and rfPart:IsA("BasePart") then
+									local d = (rfPart.Position - hrp.Position).Magnitude
+									if d < bestRD then
+										bestRD = d
+										bestRift = rfPart
+									end
+								end
+							end
+							if bestRift then
+								if type(unseatFromBoat) == "function" then unseatFromBoat() end
+								getgenv().__LastEnteredCaveGate = bestRift.Parent or bestRift
+								toTarget(bestRift.CFrame * CFrame.new(0, 2, 0), true)
+								task.wait(0.4)
+							else
+								-- Kiem tra DarkMirror ngoai dao + ban sao bong truoc khi mo cong
+								local bestMirror, bestMD = nil, 3000
+								for _, dm in ipairs(CS:GetTagged("DarkMirror")) do
+									local doneAt = completedGates and completedGates[dm]
+									if not doneAt or tick() - doneAt > 180 then
+										local mPos = dm:IsA("Model") and dm:GetPivot().Position or (dm:IsA("BasePart") and dm.Position)
+										local d = mPos and (mPos - hrp.Position).Magnitude or math.huge
+										if d < bestMD then
+											bestMD = d
+											bestMirror = dm
+										end
+									end
+								end
+								if bestMirror then
+									if type(unseatFromBoat) == "function" then unseatFromBoat() end
+									local mPos = bestMirror:IsA("Model") and bestMirror:GetPivot().Position or bestMirror.Position
+									local ppM = bestMirror:FindFirstChildWhichIsA("ProximityPrompt", true)
+									if bestMirror:GetAttribute("MirrorCharged") ~= true and ppM and ppM.Enabled then
+										if bestMD > 10 then
+											toTarget(CFrame.new(mPos + Vector3.new(0, 3, 0)), true)
+										else
+											if type(fireproximityprompt) == "function" then
+												pcall(fireproximityprompt, ppM, 1)
+											end
+											pcall(function()
+												ppM:InputHoldBegin()
+												task.wait((ppM.HoldDuration or 0.8) + 0.15)
+												ppM:InputHoldEnd()
+											end)
+											task.wait(0.5)
+										end
+									else
+										local outsideMob, outsideD = nil, 450
+										local enemiesF = workspace:FindFirstChild("Enemies")
+										if enemiesF then
+											for _, mob in ipairs(enemiesF:GetChildren()) do
+												local mh = mob:FindFirstChildOfClass("Humanoid")
+												local mr = mob:FindFirstChild("HumanoidRootPart")
+												if mh and mh.Health > 0 and mr and (mr.Position - mPos).Magnitude <= outsideD then
+													outsideD = (mr.Position - mPos).Magnitude
+													outsideMob = mob
+												end
+											end
+										end
+										if outsideMob then
+											local mr = outsideMob:FindFirstChild("HumanoidRootPart")
+											if mr then
+												pcall(function()
+													local wName = NameWeapon(Settings["Select Weapon"] or "Melee")
+													if wName then equiptool(wName) end
+												end)
+												toTarget(mr.CFrame * CFrame.new(0, 22, 0), true)
+												getgenv().AimPos = mr.CFrame
+												UsedualFlock()
+												ClickM1(outsideMob, true)
+												if type(AutoAllSkill) == "function" then AutoAllSkill() end
+											end
+										else
+											toTarget(CFrame.new(mPos + Vector3.new(0, 8, 0)), true)
+										end
+									end
+								end
 							end
 						end
 					end
@@ -27674,13 +28201,225 @@ SettingSeaEventSection.CreateDropdown(
 SettingSeaEventSection.CreateDropdown(
 	{
 		Title = "Select Boat",
-		List = { "Beast Hunter", "Guardian", "Lantern", "Seleigh", "Brigade", "GrandBrigade" },
+		List = { "Galleon", "Beast Hunter", "Guardian", "Lantern", "Seleigh", "Brigade", "GrandBrigade" },
 		Search = true,
 		Selected = false,
 		Default = Settings["Select Boat"] or nil,
 	},
 	function(l)
 		SaveSettings("Select Boat", l)
+	end
+)
+local StatusGalleonLabel = SettingSeaEventSection.CreateLabel({ Title = "Thuyền 6k (Galleon): Đang kiểm tra..." })
+local function GetGalleonUnlockState(forceRefreshCraft)
+	local LP = game:GetService("Players").LocalPlayer
+	local RS = game:GetService("ReplicatedStorage")
+	local data = LP and LP:FindFirstChild("Data")
+	local valorObj = data and data:FindFirstChild("Valor")
+	local valor = valorObj and tonumber(valorObj.Value) or 0
+	local crewObj = data and data:FindFirstChild("CrewID")
+	local crewVal = (crewObj and tostring(crewObj.Value)) or tostring(LP and LP:GetAttribute("CrewId") or "")
+	local inCrew = crewVal ~= "" and crewVal ~= "nil"
+	local planks = tonumber(getgenv().__CachedWoodenPlanks or 0) or 0
+	local canCraft = false
+	local nowT = os.clock()
+	if forceRefreshCraft or nowT - (getgenv().__LastGalleonCheckAt or 0) >= 6 then
+		getgenv().__LastGalleonCheckAt = nowT
+		local Net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
+		local craftRF = Net and Net:FindFirstChild("RF/Craft")
+		if craftRF then
+			local okC, resC = pcall(function()
+				return craftRF:InvokeServer("Check", "Galleon")
+			end)
+			if okC and type(resC) == "table" then
+				if type(resC.Required) == "table" then
+					for _, req in ipairs(resC.Required) do
+						if req.Name == "Wooden Plank" then
+							planks = tonumber(req.Count) or planks
+							getgenv().__CachedWoodenPlanks = planks
+						elseif req.Name == "Valor" then
+							valor = tonumber(req.Count) or valor
+						end
+					end
+				end
+				canCraft = resC.Result and resC.Result.Could == true or false
+			end
+		end
+	end
+	getgenv().__CachedGalleonCanCraft = canCraft
+	return {
+		inCrew = inCrew,
+		valor = valor,
+		planks = planks,
+		canCraft = canCraft,
+	}
+end
+local function TryCraftGalleon(forceCheck)
+	local RS = game:GetService("ReplicatedStorage")
+	local Net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
+	local craftRF = Net and Net:FindFirstChild("RF/Craft")
+	if not craftRF then return false end
+	local st = GetGalleonUnlockState(forceCheck ~= false)
+	if not st.inCrew or st.valor < 300 or st.planks < 15 then
+		return false
+	end
+	local okCraft, resCraft = pcall(function()
+		return craftRF:InvokeServer("Craft", "Galleon", 1)
+	end)
+	return okCraft and resCraft == true
+end
+getgenv().TryCraftGalleon = TryCraftGalleon
+task.spawn(function()
+	while task.wait(5) do
+		if SeaEventTab and StatusGalleonLabel then
+			pcall(function()
+				local st = GetGalleonUnlockState(false)
+				StatusGalleonLabel.SetText(string.format(
+					"Galleon (6k HP): Crew [%s] | Valor [%d/300] | Ván [%d/15]",
+					st.inCrew and "Có" or "Chưa",
+					math.min(st.valor, 9999),
+					math.min(st.planks, 999)
+				))
+			end)
+		end
+	end
+end)
+SettingSeaEventSection.CreateToggle(
+	{
+		Title = "Tự Động Lấy Thuyền Mới (Galleon 6k Máu)",
+		Desc = "Tự tạo Crew -> Farm 15 Wooden Plank (cây) -> Farm 300 Valor (Sea Event) -> Craft Galleon (Brig) & chọn thuyền",
+		Default = Settings["Auto Unlock Galleon"] or false,
+	},
+	function(v)
+		SaveSettings("Auto Unlock Galleon", v)
+		if not v then
+			getgenv().__UnlockGalleonFarmingValor = false
+			return
+		end
+		task.spawn(function()
+			local CS = game:GetService("CollectionService")
+			local RS = game:GetService("ReplicatedStorage")
+			local LP = game:GetService("Players").LocalPlayer
+			local Remotes = RS:FindFirstChild("Remotes")
+			local CommF = Remotes and Remotes:FindFirstChild("CommF_")
+			local CrewRF = Remotes and Remotes:FindFirstChild("Crew")
+			local lastCrewTryAt = 0
+			local islandFallbackIdx = 1
+			local treeSpots = {
+				Vector3.new(-16540, 60, -180),
+				Vector3.new(-5080, 320, -3050),
+				Vector3.new(5400, 120, -300),
+			}
+			while Settings["Auto Unlock Galleon"] do
+				local st = GetGalleonUnlockState(true)
+				pcall(function()
+					StatusGalleonLabel.SetText(string.format(
+						"Galleon (6k HP): Crew [%s] | Valor [%d/300] | Ván [%d/15]",
+						st.inCrew and "Có" or "Chưa",
+						st.valor,
+						st.planks
+					))
+				end)
+				if not st.inCrew then
+					getgenv().__UnlockGalleonFarmingValor = false
+					if os.clock() - lastCrewTryAt >= 8 then
+						lastCrewTryAt = os.clock()
+						pcall(function()
+							if LP.Team ~= game:GetService("Teams").Pirates and CommF and LP:GetAttribute("InCombat") ~= true then
+								CommF:InvokeServer("SetTeam2", "Pirates")
+								task.wait(0.6)
+							end
+							if CrewRF then
+								local cName = string.sub((LP.Name or "Pirate") .. "Crew", 1, 21)
+								CrewRF:InvokeServer("Create", { Name = cName })
+							end
+						end)
+					end
+					task.wait(1.0)
+				elseif st.planks < 15 then
+					getgenv().__UnlockGalleonFarmingValor = false
+					local ch = LP.Character
+					local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+					local bestTree, bestTD = nil, 2500
+					if hrp then
+						local seen = {}
+						for _, tagName in ipairs({ "Tree", "Destructible" }) do
+							for _, obj in ipairs(CS:GetTagged(tagName)) do
+								if not seen[obj] and obj:IsA("Model") and obj:GetAttribute("IsBroken") ~= true and obj:GetAttribute("Indestructible") ~= true then
+									seen[obj] = true
+									local kind = obj:GetAttribute("DestructionKind")
+									if kind == nil or kind == "Wood" or kind == "Crate" or kind == "Timber" or CS:HasTag(obj, "Tree") then
+										local pos = obj:GetPivot().Position
+										local d = (pos - hrp.Position).Magnitude
+										if d < bestTD then
+											bestTD = d
+											bestTree = obj
+										end
+									end
+								end
+							end
+						end
+					end
+					if bestTree and hrp then
+						local pos = bestTree:GetPivot().Position
+						if bestTD > 18 then
+							toTarget(CFrame.new(pos + Vector3.new(0, 6, 0)), true)
+						else
+							pcall(function()
+								local wName = NameWeapon(Settings["Select Weapon"] or "Melee")
+								if wName then equiptool(wName) end
+							end)
+							getgenv().AimPos = CFrame.new(pos)
+							ClickM1(bestTree, true)
+							if type(AutoAllSkill) == "function" then AutoAllSkill() end
+							task.wait(0.25)
+						end
+					elseif hrp then
+						local spot = treeSpots[islandFallbackIdx]
+						islandFallbackIdx = (islandFallbackIdx % #treeSpots) + 1
+						toTarget(CFrame.new(spot), true)
+						task.wait(1.0)
+					else
+						task.wait(0.5)
+					end
+				elseif st.valor < 300 then
+					getgenv().__UnlockGalleonFarmingValor = true
+					if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
+						pcall(AutoSeabeast)
+					end
+					task.wait(0.15)
+				else
+					getgenv().__UnlockGalleonFarmingValor = false
+					local crafted = TryCraftGalleon(true)
+					if not crafted and CommF then
+						local ch = LP.Character
+						local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+						local tikiDock = CFrame.new(-16133.8, 20, 434.7)
+						if hrp and (hrp.Position - tikiDock.Position).Magnitude > 120 then
+							toTarget(tikiDock, true)
+							task.wait(0.5)
+						end
+						crafted = TryCraftGalleon(true)
+					end
+					if crafted or st.valor >= 300 then
+						SaveSettings("Select Boat", "Galleon")
+						if CommF then
+							pcall(function() CommF:InvokeServer("BuyBoat", "Brig") end)
+						end
+						pcall(function()
+							StatusGalleonLabel.SetText("Galleon (6k HP): Đã Craft & Chọn Galleon!")
+						end)
+						if type(A) == "table" and A.CreateNoti then
+							A.CreateNoti({ Title = "Galleon (6k HP)", Desc = "Đã craft & chọn thuyền mới Galleon (Brig)!", ShowTime = 6 })
+						end
+						SaveSettings("Auto Unlock Galleon", false)
+						break
+					end
+					task.wait(1.0)
+				end
+			end
+			getgenv().__UnlockGalleonFarmingValor = false
+		end)
 	end
 )
 SettingSeaEventSection.CreateDropdown(
@@ -27787,7 +28526,14 @@ SettingSeaEventSection.CreateToggle(
 		SaveSettings("Reset Character Buy Boat", l)
 	end
 )
-local SetSeaEventDodge
+local SetSeaEventDodge = function(kind, enabled)
+	local key = kind == "Terrorshark" and "DodgeTerrorsharkActive" or "DodgeSeaBeastActive"
+	getgenv()[key] = enabled and true or false
+	local active = getgenv().DodgeTerrorsharkActive or getgenv().DodgeSeaBeastActive
+	getgenv().DodgeSkillMobActive = active
+	getgenv().Doding = active
+	getgenv().ReadyToDodge = active
+end
 SettingSeaEventSection.CreateToggle(
 	{ Title = "Auto Dodge Skill Terrorshark", Desc = nil, Default = Settings["Auto Dodge Skill Terrorshark"] or false },
 	function(l)
@@ -27800,14 +28546,6 @@ SettingSeaEventSection.CreateToggle(
 	end
 )
 local l = { "rbxassetid://8708221792", "rbxassetid://8708222556" }
-SetSeaEventDodge = function(kind, enabled)
-	local key = kind == "Terrorshark" and "DodgeTerrorsharkActive" or "DodgeSeaBeastActive"
-	getgenv()[key] = enabled and true or false
-	local active = getgenv().DodgeTerrorsharkActive or getgenv().DodgeSeaBeastActive
-	getgenv().DodgeSkillMobActive = active
-	getgenv().Doding = active
-	getgenv().ReadyToDodge = active
-end
 local function IsNearSeaTarget(effect, target, distance)
 	local hrp = target and target.Parent and target:FindFirstChild("HumanoidRootPart")
 	return effect and effect:IsA("BasePart") and hrp
@@ -27827,7 +28565,9 @@ local function StartSeaEventDodge(kind, duration)
 end
 
 -- Terrorshark attack effects can be emitted as different parts; listen to new world-origin effects.
-workspace:WaitForChild("_WorldOrigin").DescendantAdded:Connect(function(effect)
+do
+	local _woT = workspace:WaitForChild("_WorldOrigin", 15)
+	if _woT then _woT.DescendantAdded:Connect(function(effect)
 	if not Settings["Auto Dodge Skill Terrorshark"] then return end
 	local target = getgenv().PathTerrorshark
 	if not target or not target.Parent or not effect:IsA("BasePart") then return end
@@ -27838,7 +28578,8 @@ workspace:WaitForChild("_WorldOrigin").DescendantAdded:Connect(function(effect)
 	if attackEffect and IsNearSeaTarget(effect, target, 180) then
 		StartSeaEventDodge("Terrorshark", 3.5)
 	end
-end)
+end) end
+end
 
 -- [FIX] Dodge MOI chieu: bat ky animation tan cong (khong lap) cua mob deu kich hoat dodge ngay lap tuc.
 IdleTrackWords = { "idle", "walk", "run", "swim", "float", "move", "sail", "turn", "spawn", "hover" }
@@ -27930,7 +28671,9 @@ function AddAnimationSeabeastPlayed(target)
 end
 
 -- Sea beast cung phat hieu ung (water/splash/...) trong _WorldOrigin khi danh: dodge them bang hieu ung o gan beast.
-workspace:WaitForChild("_WorldOrigin").DescendantAdded:Connect(function(effect)
+do
+	local _woSB = workspace:WaitForChild("_WorldOrigin", 15)
+	if _woSB then _woSB.DescendantAdded:Connect(function(effect)
 	if not Settings["Auto Dodge Skill Seabeast"] then return end
 	local target = getgenv().PathSeaBeast
 	if not target or not target.Parent or not effect:IsA("BasePart") then return end
@@ -27941,7 +28684,8 @@ workspace:WaitForChild("_WorldOrigin").DescendantAdded:Connect(function(effect)
 		getgenv().PosDodgeskill = 600
 		StartSeaEventDodge("SeaBeast", 3)
 	end
-end)
+end) end
+end
 SettingSeaEventSection.CreateToggle(
 	{
 		Title = "Auto Dodge Skill Seabeast",
@@ -28168,7 +28912,7 @@ function manageTween(J, F, q, c)
 	return D
 end
 local function ensureServerBoatInputHook()
-	if (getgenv().__ServerBoatHookVer or 0) >= 16 then return end
+	if (getgenv().__ServerBoatHookVer or 0) >= 17 then return end
 	local RS = game:GetService("ReplicatedStorage")
 	local ok, inp = pcall(function()
 		local bc = RS:FindFirstChild("Controllers") and RS.Controllers:FindFirstChild("BoatController")
@@ -28186,7 +28930,7 @@ local function ensureServerBoatInputHook()
 	end)
 	getgenv().__OrigBoatSampleAxes = getgenv().__OrigBoatSampleAxes or inp.sampleAxes
 	getgenv().__OrigBoatIsBoostHeld = getgenv().__OrigBoatIsBoostHeld or inp.isBoostHeld
-	getgenv().__ServerBoatHookVer = 16
+	getgenv().__ServerBoatHookVer = 17
 	getgenv().__BoatNavState = nil
 	local origSampleAxes = getgenv().__OrigBoatSampleAxes
 	local origIsBoostHeld = getgenv().__OrigBoatIsBoostHeld
@@ -28246,6 +28990,8 @@ local function ensureServerBoatInputHook()
 
 					local inTikiChannel = getgenv().__AutoSailInTikiChannel == true
 						or (simPos.X >= -17820 and simPos.X <= -16850 and simPos.Z >= 360 and simPos.Z <= 840)
+					local stageNowBoot = getgenv().__TikiBackExitStage and getgenv().__TikiBackExitStage[boat]
+					local inSubPortArc = type(stageNowBoot) == "table" and stageNowBoot.subPort == true and (stageNowBoot.idx or 99) <= 3 and simPos.Z >= 1650 and simPos.X >= -16800
 
 					local wideParams = nil
 					local worldObj = rec and rec.world
@@ -28259,7 +29005,7 @@ local function ensureServerBoatInputHook()
 							nav.extraWideParams = table.clone(wp)
 							nav.extraWideParams.modelSize = Vector3.new(ms.X + 46, ms.Y, ms.Z + 26)
 						end
-						wideParams = inTikiChannel and rec.params or nav.wideParams
+						wideParams = (inTikiChannel or inSubPortArc) and rec.params or nav.wideParams
 					end
 
 					local bSize = boat:GetAttribute("BoatModelSize")
@@ -28298,11 +29044,11 @@ local function ensureServerBoatInputHook()
 					local function scanDirClear(dirVec, maxLen, extraW)
 						local firstHit = maxLen
 						if wideParams then
-							local wp = (not inTikiChannel and extraW and extraW > 10 and nav.extraWideParams) or wideParams
+							local wp = (not inTikiChannel and not inSubPortArc and extraW and extraW > 10 and nav.extraWideParams) or wideParams
 							local testYaw = math.atan2(-dirVec.X, -dirVec.Z)
 							local rotCF = CFrame.Angles(0, testYaw, 0)
 							local stepDist = 0
-							local stepInc = inTikiChannel and 35 or 65
+							local stepInc = (inTikiChannel or inSubPortArc) and 35 or 65
 							while stepDist <= maxLen do
 								local testPos = Vector3.new(simPos.X + dirVec.X * stepDist, cur and cur.position.Y or (rec.params.rideY or 19), simPos.Z + dirVec.Z * stepDist)
 								local probe = SimCollision.probe(wp, CFrame.new(testPos) * rotCF, testYaw, 80, 0.95)
@@ -28310,6 +29056,9 @@ local function ensureServerBoatInputHook()
 									return math.max(stepDist, 0)
 								end
 								stepDist = stepDist + stepInc
+							end
+							if inSubPortArc then
+								return maxLen
 							end
 						end
 						-- Quet Blockcast theo nhieu doan (toi da 900/doan) + Overlap ngay truoc mui de khong bi mu khi mui thuyen cham tuong
@@ -28322,10 +29071,12 @@ local function ensureServerBoatInputHook()
 							nav.overlapParams = op
 						end
 						op.FilterDescendantsInstances = ex
-						local hitsBow = workspace:GetPartBoundsInBox(CFrame.lookAt(bowPos, bowPos + dirVec), Vector3.new(castBoxSize.X, 26, math.max(boatL * 0.48, 52)), op)
-						for _, inst in ipairs(hitsBow) do
-							if isSolidObstacle(inst) then
-								return 0
+						if not inSubPortArc then
+							local hitsBow = workspace:GetPartBoundsInBox(CFrame.lookAt(bowPos, bowPos + dirVec), Vector3.new(castBoxSize.X, 26, math.max(boatL * 0.48, 52)), op)
+							for _, inst in ipairs(hitsBow) do
+								if isSolidObstacle(inst) then
+									return 0
+								end
 							end
 						end
 						local segStart = boatL * 0.1
@@ -28376,9 +29127,18 @@ local function ensureServerBoatInputHook()
 						return true
 					end
 
-					if inTikiChannel and dist <= 60 then
+					do
 						local stage = getgenv().__TikiBackExitStage and getgenv().__TikiBackExitStage[boat]
-						if type(stage) == "table" and stage.queue and stage.idx < #stage.queue then
+						local isSub = (type(stage) == "table" and stage.subPort == true)
+						local isSubWp1 = (isSub and stage.idx == 1)
+						local isSubWp2 = (isSub and stage.idx == 2)
+						local advanceR = isSub and 115 or (inTikiChannel and 60 or nil)
+						local canAdv = advanceR and (
+							dist <= advanceR
+							or (isSubWp1 and simPos.X >= -15985 and simPos.Z >= 1890)
+							or (isSubWp2 and simPos.Z >= 2190 and simPos.X <= -16100)
+						)
+						if canAdv and type(stage) == "table" and stage.queue and stage.idx < #stage.queue then
 							stage.idx = stage.idx + 1
 							local nextWp = stage.queue[stage.idx]
 							targetPos = Vector3.new(nextWp.X, simPos.Y, nextWp.Z)
@@ -28640,6 +29400,20 @@ local function ensureServerBoatInputHook()
 						end
 					end
 
+					if inSubPortArc then
+						nav.avoiding = false
+						nav.wallSide = nil
+						nav.avoidDir = nil
+						nav.backEscapeUntil = nil
+						if directCos < -0.25 then
+							local turnSteer = math.abs(directSteer) > 0.05 and (directSteer >= 0 and 1 or -1) or 1
+							return 0.45, turnSteer
+						end
+						local subSteer, _, subAng = computeSteerToward(toDir, 0.025)
+						local subThrottle = (math.abs(subAng) > 0.55 and 0.68) or 0.95
+						return subThrottle, subSteer
+					end
+
 					if nav.avoiding and nav.avoidDir then
 						local steerOut, cosErr, _ = computeSteerToward(nav.avoidDir, 0.035)
 						local throttleOut = inTikiChannel and 0.85 or 1
@@ -28679,7 +29453,7 @@ local function ensureServerBoatInputHook()
 			local inSea6 = getgenv().__Sea6BoatActive == true
 			local autoSailBoat = getgenv().__AutoSailBoat
 			if getgenv().__AutoSailTargetPos and autoSailBoat and autoSailBoat.Parent then
-				if getgenv().__AutoSailInTikiChannel then
+				if getgenv().__AutoSailInTikiChannel or getgenv().__AutoSailInSubPortTurn then
 					return false
 				end
 				if not inSea6 or (liveS and liveS["Auto Normal Sail in Sea 6"] == false) then
@@ -28781,8 +29555,16 @@ function TurnOffNoclipBoat(P)
 		end
 	end
 end
-local TIKI_BACK_DEALER_POS = Vector3.new(-16928.927734375, 8.5, 434.6199951171875)
-local TIKI_BACK_DEALER_CF = CFrame.lookAt(Vector3.new(-16923.0, 8.5, 434.4), TIKI_BACK_DEALER_POS)
+-- Boat Dealer tai ben SUB. PORT 01 (phia Bac Tiki Outpost) thay cho ben sau cu
+local TIKI_BACK_DEALER_POS = Vector3.new(-16192.57421875, 11.055007934570313, 1741.490966796875)
+local TIKI_BACK_DEALER_CF = CFrame.lookAt(Vector3.new(-16194.6, 11.5, 1735.8), TIKI_BACK_DEALER_POS)
+local TIKI_SUBPORT_EXIT_WPS = {
+	Vector3.new(-15960, 19, 1930),
+	Vector3.new(-16120, 19, 2220),
+	Vector3.new(-16650, 19, 2220),
+	Vector3.new(-17450, 19, 2050),
+	Vector3.new(-17950, 19, 1200),
+}
 local TIKI_BACK_EXIT_DOCK1_WP0 = Vector3.new(-17040, 19, 525)
 local TIKI_BACK_EXIT_DOCK2_WP0 = Vector3.new(-17040, 19, 515)
 local TIKI_BACK_EXIT_CHANNEL_WPS = {
@@ -28965,14 +29747,187 @@ function IsBoatAtTikiWrongDock(boat)
 	if not pos then
 		return false
 	end
-	return pos.X > -16750 and pos.X < -15600 and pos.Z > -300 and pos.Z < 2200
+	-- Chi coi ben phia truoc (Z < 1150) la sai ben; thuyen o ben SUB. PORT 01 (Z >= 1300) hoac ngoai khoi hop le 100%
+	return pos.X > -16550 and pos.X < -15600 and pos.Z > -300 and pos.Z < 1150
 end
 getgenv().IsBoatAtTikiWrongDock = IsBoatAtTikiWrongDock
+
+local BOAT_TOO_FAR_STUDS = 5000 -- 500m theo don vi Compass/SeaChart Blox Fruits (1m = 10 stud)
+getgenv().BOAT_TOO_FAR_STUDS = BOAT_TOO_FAR_STUDS
+
+function IsBoatTooFar(boat, refPos, maxStuds)
+	if not boat or not boat.Parent then
+		return false
+	end
+	local ch = t and t.Character
+	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+	if hum and hum.SeatPart and hum.SeatPart:IsDescendantOf(boat) then
+		return false
+	end
+	local originPos = nil
+	if typeof(refPos) == "Vector3" then
+		originPos = refPos
+	elseif typeof(refPos) == "CFrame" then
+		originPos = refPos.Position
+	else
+		local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+		originPos = hrp and hrp.Position or nil
+	end
+	if not originPos then
+		return false
+	end
+	local boatPos = GetBoatWorldPos(boat) or (boat:IsA("Model") and boat.WorldPivot.Position)
+	if not boatPos then
+		return false
+	end
+	return (boatPos - originPos).Magnitude > (maxStuds or BOAT_TOO_FAR_STUDS)
+end
+getgenv().IsBoatTooFar = IsBoatTooFar
+
+function ResetCharacterForBoatDealer(dealerCF, skipCombatGuard)
+	if game.PlaceId ~= getgenv().CheckPlaceId then
+		return false
+	end
+	if Settings["Reset Character Buy Boat"] == false then
+		return false
+	end
+	local chNow = t and t.Character
+	local humNow = chNow and chNow:FindFirstChildOfClass("Humanoid")
+	local hrpNow = chNow and chNow:FindFirstChild("HumanoidRootPart")
+	if not hrpNow or not humNow or humNow.Health <= 0 then
+		return false
+	end
+	local dealerPos = typeof(dealerCF) == "CFrame" and dealerCF.Position or dealerCF
+	if not dealerPos then
+		return false
+	end
+	local distToDealer = (dealerPos - hrpNow.Position).Magnitude
+	if distToDealer <= 800 then
+		return false
+	end
+	local curLoc = t:GetAttribute("CurrentLocation")
+	if curLoc == "Tiki Outpost" and distToDealer <= 1800 then
+		return false
+	end
+	local lpData = t:FindFirstChild("Data")
+	local lsp = lpData and lpData:FindFirstChild("LastSpawnPoint")
+	if lsp and lsp.Value ~= "Tiki" and lsp.Value ~= "Tiki2" then
+		pcall(function()
+			game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("SetLastSpawnPoint", "Tiki")
+		end)
+	end
+	if not (lsp and (lsp.Value == "Tiki" or lsp.Value == "Tiki2")) then
+		return false
+	end
+	if Settings["Auto Sea Event"] and not skipCombatGuard and type(DetectSeaEvents) == "function" and DetectSeaEvents() then
+		return false
+	end
+	if type(getgenv().StopSailBoat) == "function" then
+		pcall(getgenv().StopSailBoat)
+	elseif type(y) == "function" then
+		pcall(y)
+	end
+	if type(unseatFromBoat) == "function" then
+		pcall(unseatFromBoat)
+	end
+	TweenManager.CancelCurrent()
+	humNow.Health = 0
+	local respawnDeadline = os.clock() + 8
+	while os.clock() < respawnDeadline do
+		local c = t.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		if c and h and r and h.Health > 0 and (dealerPos - r.Position).Magnitude < 1800 then
+			break
+		end
+		task.wait(0.1)
+	end
+	return true
+end
+getgenv().ResetCharacterForBoatDealer = ResetCharacterForBoatDealer
+
+function AcquireOrRebuyBoat(oldBoat, customBoatName)
+	local chNow = t and t.Character
+	local humNow = chNow and chNow:FindFirstChildOfClass("Humanoid")
+	local hrpNow = chNow and chNow:FindFirstChild("HumanoidRootPart")
+	if not hrpNow or not humNow or humNow.Health <= 0 then
+		return nil
+	end
+	if type(getgenv().StopSailBoat) == "function" then
+		pcall(getgenv().StopSailBoat)
+	end
+	if type(getgenv().isPlayerSeatedInBoat) == "function" and getgenv().isPlayerSeatedInBoat() and type(unseatFromBoat) == "function" then
+		pcall(unseatFromBoat)
+	end
+	local dealerCF = CFrame.new(-13.488054275512695, 10.311711311340332, 2927.692)
+	if game.PlaceId == getgenv().CheckPlaceId and type(GetTikiBackDealerPurchaseCFrame) == "function" then
+		dealerCF = GetTikiBackDealerPurchaseCFrame()
+	elseif type(GetBoatDealerPurchaseCFrame) == "function" then
+		dealerCF = GetBoatDealerPurchaseCFrame(dealerCF)
+	end
+	if (dealerCF.Position - hrpNow.Position).Magnitude > 14 then
+		if ResetCharacterForBoatDealer(dealerCF, true) then
+			return nil
+		end
+		toTarget(dealerCF)
+		return nil
+	end
+	if (dealerCF.Position - hrpNow.Position).Magnitude > 6 then
+		hrpNow.CFrame = dealerCF
+	end
+	if game.PlaceId == getgenv().CheckPlaceId then
+		local lpData = t:FindFirstChild("Data")
+		local lsp = lpData and lpData:FindFirstChild("LastSpawnPoint")
+		if lsp and lsp.Value ~= "Tiki" and lsp.Value ~= "Tiki2" then
+			pcall(function()
+				game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("SetLastSpawnPoint", "Tiki")
+			end)
+		end
+	end
+	local boatToBuy = customBoatName or (type(ResolveSelectedBoatName) == "function" and ResolveSelectedBoatName()) or "PirateBrigade"
+	if os.clock() - (getgenv().__LastBuyBoatTick or 0) < 2.2 then
+		task.wait(0.05)
+		return nil
+	end
+	local resBuy = select(2, pcall(function()
+		return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", boatToBuy)
+	end))
+	if boatToBuy == "Brig" and resBuy == 4 and type(getgenv().TryCraftGalleon) == "function" then
+		if getgenv().TryCraftGalleon(true) then
+			pcall(function()
+				return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", "Brig")
+			end)
+		end
+	end
+	getgenv().__LastBuyBoatTick = os.clock()
+	local newBoat = nil
+	local spawnDeadline = os.clock() + 2.5
+	while os.clock() < spawnDeadline do
+		newBoat = checkboat()
+		if newBoat and not IsBoatAtTikiWrongDock(newBoat) and not IsBoatTooFar(newBoat, hrpNow.Position) then
+			local bPos = GetBoatWorldPos(newBoat)
+			if newBoat ~= oldBoat or (bPos and (bPos - dealerCF.Position).Magnitude < 900) then
+				break
+			end
+		end
+		newBoat = nil
+		task.wait(0.05)
+	end
+	return newBoat
+end
+getgenv().AcquireOrRebuyBoat = AcquireOrRebuyBoat
 
 function ResolveSelectedBoatName()
 	local bName = Settings and Settings["Select Boat"]
 	if not bName or bName == "" then
+		if getgenv().__UnlockGalleonFarmingValor then
+			local teamName = t and t.Team and t.Team.Name or ""
+			return (teamName == "Marines") and "MarineBrigade" or "PirateBrigade"
+		end
 		return nil
+	end
+	if bName == "Galleon" or bName == "Brig" then
+		return "Brig"
 	end
 	if bName == "Seleigh" then
 		return "Sleigh"
@@ -28996,6 +29951,7 @@ function GetBoatDepartureTarget(boat, finalGoalPos)
 	end
 	getgenv().__TikiBackExitStage = getgenv().__TikiBackExitStage or setmetatable({}, { __mode = "k" })
 	local stage = getgenv().__TikiBackExitStage[boat]
+	local atSubPortHarbor = boatPos.X >= -17600 and boatPos.X <= -15900 and boatPos.Z >= 1350 and boatPos.Z <= 2350
 	local inBackHarbor = boatPos.X >= -17800 and boatPos.X <= -16750 and boatPos.Z >= 250 and boatPos.Z <= 860
 	local headingWest = finalPos.X < -17750
 	if not headingWest then
@@ -29003,30 +29959,46 @@ function GetBoatDepartureTarget(boat, finalGoalPos)
 		getgenv().__AutoSailArriveDist = 180
 		return finalPos, 180
 	end
-	if not stage and inBackHarbor then
+	if not stage and atSubPortHarbor then
+		local queue = {}
+		for _, wp in ipairs(TIKI_SUBPORT_EXIT_WPS) do
+			table.insert(queue, wp)
+		end
+		stage = { idx = 1, queue = queue, subPort = true }
+		getgenv().__TikiBackExitStage[boat] = stage
+	elseif not stage and inBackHarbor then
 		local wp0 = Vector3.new(-17065, 19, math.clamp(boatPos.Z, 455, 535))
 		local queue = { wp0 }
 		for _, wp in ipairs(TIKI_BACK_EXIT_CHANNEL_WPS) do
 			table.insert(queue, wp)
 		end
-		stage = { idx = 1, queue = queue }
+		stage = { idx = 1, queue = queue, subPort = false }
 		getgenv().__TikiBackExitStage[boat] = stage
 	end
 	if type(stage) == "table" and stage.queue and stage.idx <= #stage.queue then
+		local isSub = stage.subPort == true
+		local tolDist = isSub and 115 or 58
+		local tolZ = isSub and 180 or 70
+		local arrDist = isSub and 70 or 35
 		while stage.idx <= #stage.queue do
 			local wp = stage.queue[stage.idx]
 			local flatD = math.sqrt((boatPos.X - wp.X) ^ 2 + (boatPos.Z - wp.Z) ^ 2)
-			local pastX = boatPos.X <= wp.X - 8 and math.abs(boatPos.Z - wp.Z) <= 70
-			if flatD <= 58 or pastX then
+			local allowPastX = not (isSub and stage.idx <= 2)
+			local pastX = allowPastX and (boatPos.X <= wp.X - 8 and math.abs(boatPos.Z - wp.Z) <= tolZ)
+			local clearedSubWp1 = isSub and stage.idx == 1 and boatPos.X >= -15985 and boatPos.Z >= 1890
+			local clearedSubWp2 = isSub and stage.idx == 2 and boatPos.Z >= 2190 and boatPos.X <= -16100
+			if flatD <= tolDist or pastX or clearedSubWp1 or clearedSubWp2 then
 				stage.idx = stage.idx + 1
 			else
-				getgenv().__AutoSailInTikiChannel = true
-				getgenv().__AutoSailArriveDist = 35
-				return Vector3.new(wp.X, boatPos.Y, wp.Z), 35
+				getgenv().__AutoSailInTikiChannel = not isSub
+				getgenv().__AutoSailInSubPortTurn = isSub and stage.idx <= 2
+				getgenv().__AutoSailArriveDist = arrDist
+				return Vector3.new(wp.X, boatPos.Y, wp.Z), arrDist
 			end
 		end
 	end
 	getgenv().__AutoSailInTikiChannel = false
+	getgenv().__AutoSailInSubPortTurn = false
 	getgenv().__AutoSailArriveDist = 180
 	return finalPos, 180
 end
@@ -29059,8 +30031,8 @@ end
 getgenv().ShouldRepairShip = ShouldRepairShip
 
 local function GetBoatDealerPurchaseCFrame(FallbackCFrame)
-	local isTikiBack = FallbackCFrame == TIKI_BACK_DEALER_CF or (FallbackCFrame.Position - TIKI_BACK_DEALER_POS).Magnitude < 30
-	local maxDist = isTikiBack and 400 or 2500
+	local isTikiSubPort = FallbackCFrame == TIKI_BACK_DEALER_CF or (FallbackCFrame.Position - TIKI_BACK_DEALER_POS).Magnitude < 450
+	local maxDist = isTikiSubPort and 500 or 2500
 	local npcFolder = workspace:FindFirstChild("NPCs")
 	if npcFolder then
 		local bestRoot, bestDistance = nil, math.huge
@@ -29084,7 +30056,7 @@ local function GetBoatDealerPurchaseCFrame(FallbackCFrame)
 			return bestRoot.CFrame * CFrame.new(0, 0, -6)
 		end
 	end
-	if isTikiBack then
+	if isTikiSubPort then
 		return TIKI_BACK_DEALER_CF
 	end
 	-- Toa do du phong neu NPC chua duoc tai vao Workspace.
@@ -29409,7 +30381,7 @@ function BuyBoatAndTeleBoat(P)
 		end
 		return
 	end
-	if not Settings["Auto Sea Event"] and not P then
+	if not (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and not P then
 		return
 	end
 	local chNow = t and t.Character
@@ -29420,11 +30392,11 @@ function BuyBoatAndTeleBoat(P)
 	end
 	local boatPos = Y and GetBoatWorldPos(Y) or nil
 	local wrongDock = Y and IsBoatAtTikiWrongDock(Y)
-	local boatTooFar = Y and boatPos and hrpNow and (hrpNow.Position - boatPos).Magnitude >= 4000
+	local boatTooFar = Y and IsBoatTooFar(Y, hrpNow.Position)
 	if not Y or wrongDock or boatTooFar then
 		-- Dang co su kien bien o gan hoac vua danh xong trong luc dung Auto Sea Event thi uu tien danh xong moi ve mua thuyen moi
 		local seaCombatGrace = os.clock() - (getgenv().__LastSeaCombatAt or 0) < 2.5
-		if Settings["Auto Sea Event"] and not P and (seaCombatGrace or (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent) or (type(DetectSeaEvents) == "function" and DetectSeaEvents())) then
+		if (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and not P and (seaCombatGrace or (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent) or (type(DetectSeaEvents) == "function" and DetectSeaEvents())) then
 			return
 		end
 		y()
@@ -29435,40 +30407,8 @@ function BuyBoatAndTeleBoat(P)
 		H = (function() if game.PlaceId == getgenv().CheckPlaceId then return TIKI_BACK_DEALER_CF else return H end end)()
 		H = GetBoatDealerPurchaseCFrame(H)
 		if hrpNow and (H.Position - hrpNow.Position).Magnitude > 14 then
-			if
-				(H.Position - hrpNow.Position).Magnitude > 800
-				and game.PlaceId == getgenv().CheckPlaceId
-			then
-				if Settings["Reset Character Buy Boat"] ~= false then
-					local curLoc = t:GetAttribute("CurrentLocation")
-					if not curLoc or curLoc ~= "Tiki Outpost" then
-						local lpData = t:FindFirstChild("Data")
-						local lsp = lpData and lpData:FindFirstChild("LastSpawnPoint")
-						if lsp and lsp.Value ~= "Tiki" and lsp.Value ~= "Tiki2" then
-							pcall(function()
-								game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("SetLastSpawnPoint", "Tiki")
-							end)
-						end
-						if lsp and (lsp.Value == "Tiki" or lsp.Value == "Tiki2") then
-							if Settings["Auto Sea Event"] and not P and type(DetectSeaEvents) == "function" and DetectSeaEvents() then
-								return
-							end
-							TweenManager.CancelCurrent()
-							humNow.Health = 0
-							local respawnDeadline = os.clock() + 8
-							while os.clock() < respawnDeadline do
-								local c = t.Character
-								local h = c and c:FindFirstChildOfClass("Humanoid")
-								local r = c and c:FindFirstChild("HumanoidRootPart")
-								if c and h and r and h.Health > 0 and (H.Position - r.Position).Magnitude < 1200 then
-									break
-								end
-								task.wait(0.1)
-							end
-							return
-						end
-					end
-				end
+			if ResetCharacterForBoatDealer(H, P) then
+				return
 			end
 			toTarget(H)
 		else
@@ -29493,24 +30433,35 @@ function BuyBoatAndTeleBoat(P)
 				task.wait(0.05)
 				return
 			end
-			pcall(function()
+			local resBuy = select(2, pcall(function()
 				return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", boatToBuy)
-			end)
+			end))
+			if boatToBuy == "Brig" and resBuy == 4 and type(getgenv().TryCraftGalleon) == "function" then
+				if getgenv().TryCraftGalleon(true) then
+					pcall(function()
+						return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", "Brig")
+					end)
+				end
+			end
 			getgenv().__LastBuyBoatTick = os.clock()
 			local newBoat = nil
-			local spawnDeadline = os.clock() + 2.0
+			local spawnDeadline = os.clock() + 2.5
 			while os.clock() < spawnDeadline do
 				newBoat = checkboat()
-				if newBoat and not IsBoatAtTikiWrongDock(newBoat) then
-					break
+				if newBoat and not IsBoatAtTikiWrongDock(newBoat) and not IsBoatTooFar(newBoat, hrpNow.Position) then
+					local bPos = GetBoatWorldPos(newBoat)
+					if newBoat ~= Y or (bPos and (bPos - H.Position).Magnitude < 900) then
+						break
+					end
 				end
+				newBoat = nil
 				task.wait(0.05)
 			end
 			if newBoat and not IsBoatAtTikiWrongDock(newBoat) then
 				local newPos = GetBoatWorldPos(newBoat) or newBoat.WorldPivot.Position
 				BoatHeadingCFrame(newBoat, newPos)
 				local sitStart = os.clock()
-				while os.clock() - sitStart < 6 and newBoat.Parent and (Settings["Auto Sea Event"] or P) do
+				while os.clock() - sitStart < 6 and newBoat.Parent and (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor or P) do
 					if sitOnBoatSeat(newBoat) then
 						local defaultZoneCF = SelectedZoneCFrame()
 						local baseZoneCF = ResolveSeaPatrolGoalCFrame(newBoat, Settings["Select Zone"], defaultZoneCF)
@@ -29697,6 +30648,18 @@ local function isSeaEventAlive(obj)
 end
 function DetectSeaEvents(b)
 	local l = SafeMultiSelect("Select Sea Events")
+	if getgenv().__UnlockGalleonFarmingValor then
+		local merged = {}
+		if type(l) == "table" then
+			for k, v in pairs(l) do merged[k] = v end
+		end
+		merged.SeaBeast = true
+		merged.Terrorshark = true
+		merged.Ship = true
+		merged.Shark = true
+		merged.Piranha = true
+		l = merged
+	end
 	local ch = t and t.Character
 	local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
 	local function withinSeaRange(pos, maxD)
@@ -29817,6 +30780,38 @@ function DetectSeaEvents(b)
 		end
 		if bestGate then
 			return bestGate
+		end
+		-- Kiem tra DungeonRift dang mo hoac DarkMirror (trieu hoi ngoai dao)
+		local bestRift, bestRD = nil, 4500
+		for _, rfPart in ipairs(CS:GetTagged("DungeonRift")) do
+			local rPar = rfPart.Parent
+			local stg = rPar and rPar:GetAttribute("DemonicStage")
+			local doneAt = completedGates and (completedGates[rfPart] or (rPar and completedGates[rPar]))
+			if (stg == "Open" or stg == "Opening") and (not doneAt or tick() - doneAt > 180) and rfPart:IsA("BasePart") then
+				local d = hrp and Vector3.new(hrp.Position.X - rfPart.Position.X, 0, hrp.Position.Z - rfPart.Position.Z).Magnitude or t:DistanceFromCharacter(rfPart.Position)
+				if d < bestRD then
+					bestRD = d
+					bestRift = rfPart
+				end
+			end
+		end
+		if bestRift then
+			return bestRift
+		end
+		local bestMirror, bestMD = nil, 4500
+		for _, dm in ipairs(CS:GetTagged("DarkMirror")) do
+			local doneAt = completedGates and completedGates[dm]
+			if not doneAt or tick() - doneAt > 180 then
+				local mPos = dm:IsA("Model") and dm:GetPivot().Position or (dm:IsA("BasePart") and dm.Position)
+				local d = mPos and (hrp and Vector3.new(hrp.Position.X - mPos.X, 0, hrp.Position.Z - mPos.Z).Magnitude or t:DistanceFromCharacter(mPos)) or math.huge
+				if d < bestMD then
+					bestMD = d
+					bestMirror = dm
+				end
+			end
+		end
+		if bestMirror then
+			return bestMirror
 		end
 	end
 	if b or l.Piranha then
@@ -30239,28 +31234,77 @@ function AutoSeabeast()
 		y()
 		-- Khi gap su kien bien khop Select Sea Events: xuong thuyen truoc khi danh/lam nhiem vu
 		unseatFromBoat()
-		if b.Name == "CaveGate" then
+		if b.Name == "CaveGate" or game:GetService("CollectionService"):HasTag(b, "DarkMirror") or game:GetService("CollectionService"):HasTag(b, "DungeonRift") or b.Name == "Threshold" then
 			getgenv().__FightingSeaEventTarget = b
 			getgenv().__LastEnteredCaveGate = b
+			local CS = game:GetService("CollectionService")
+			local isMirror = CS:HasTag(b, "DarkMirror")
+			local isRift = CS:HasTag(b, "DungeonRift") or b.Name == "Threshold"
 			local p = b:IsA("Model") and b:GetPivot() or (b:IsA("BasePart") and b.CFrame)
 			if p then
 				local hrpNow = t.Character and t.Character:FindFirstChild("HumanoidRootPart")
-				if not hrpNow or (hrpNow.Position - p.Position).Magnitude > 18 then
+				local triggerRange = isMirror and 12 or 18
+				if not hrpNow or (hrpNow.Position - p.Position).Magnitude > triggerRange then
 					toTarget(p * CFrame.new(0, 4, 0))
 				else
-					pcall(function()
-						local net = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
-							and game:GetService("ReplicatedStorage").Modules:FindFirstChild("Net")
-						local cg = net and net:FindFirstChild("RE/CaveGate")
-						if cg then cg:FireServer("Enter") end
-					end)
-					for _, d in ipairs(b:GetDescendants()) do
-						if d:IsA("ProximityPrompt") and d.Enabled and type(fireproximityprompt) == "function" then
-							pcall(fireproximityprompt, d, 1)
-						elseif d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") and type(firetouchinterest) == "function" then
-							pcall(firetouchinterest, hrpNow, d.Parent, 0)
-							task.wait(0.05)
-							pcall(firetouchinterest, hrpNow, d.Parent, 1)
+					if isMirror then
+						local ppM = b:FindFirstChildWhichIsA("ProximityPrompt", true)
+						if b:GetAttribute("MirrorCharged") ~= true and ppM and ppM.Enabled then
+							if type(fireproximityprompt) == "function" then
+								pcall(fireproximityprompt, ppM, 1)
+							end
+							pcall(function()
+								ppM:InputHoldBegin()
+								task.wait((ppM.HoldDuration or 0.8) + 0.15)
+								ppM:InputHoldEnd()
+							end)
+							task.wait(0.4)
+						else
+							local outsideMob, outsideD = nil, 450
+							local enemiesF = workspace:FindFirstChild("Enemies")
+							if enemiesF then
+								for _, mob in ipairs(enemiesF:GetChildren()) do
+									local mh = mob:FindFirstChildOfClass("Humanoid")
+									local mr = mob:FindFirstChild("HumanoidRootPart")
+									if mh and mh.Health > 0 and mr and (mr.Position - p.Position).Magnitude <= outsideD then
+										outsideD = (mr.Position - p.Position).Magnitude
+										outsideMob = mob
+									end
+								end
+							end
+							if outsideMob then
+								local mr = outsideMob:FindFirstChild("HumanoidRootPart")
+								if mr then
+									pcall(function()
+										local wName = NameWeapon(Settings["Select Weapon"] or "Melee")
+										if wName then equiptool(wName) end
+									end)
+									toTarget(mr.CFrame * CFrame.new(0, 22, 0), true)
+									getgenv().AimPos = mr.CFrame
+									UsedualFlock()
+									ClickM1(outsideMob, true)
+									if type(AutoAllSkill) == "function" then AutoAllSkill() end
+								end
+							end
+						end
+					elseif isRift then
+						toTarget(p * CFrame.new(0, 2, 0), true)
+						task.wait(0.4)
+					else
+						pcall(function()
+							local net = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
+								and game:GetService("ReplicatedStorage").Modules:FindFirstChild("Net")
+							local cg = net and net:FindFirstChild("RE/CaveGate")
+							if cg then cg:FireServer("Enter") end
+						end)
+						for _, d in ipairs(b:GetDescendants()) do
+							if d:IsA("ProximityPrompt") and d.Enabled and type(fireproximityprompt) == "function" then
+								pcall(fireproximityprompt, d, 1)
+							elseif d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") and type(firetouchinterest) == "function" then
+								pcall(firetouchinterest, hrpNow, d.Parent, 0)
+								task.wait(0.05)
+								pcall(firetouchinterest, hrpNow, d.Parent, 1)
+							end
 						end
 					end
 					if not Settings["Auto Sea Dungeon"] then
@@ -30283,12 +31327,12 @@ function AutoSeabeast()
 					local enterDeadline = tick() + 10
 					repeat
 						task.wait(0.25)
-					until getgenv().__AutoSeaDungeonBusy or not Settings["Auto Sea Event"] or tick() > enterDeadline
+					until getgenv().__AutoSeaDungeonBusy or (not Settings["Auto Sea Event"] and not getgenv().__UnlockGalleonFarmingValor) or tick() > enterDeadline
 					if getgenv().__AutoSeaDungeonBusy then
 						repeat
 							task.wait(0.3)
-						until not getgenv().__AutoSeaDungeonBusy or not Settings["Auto Sea Event"]
-					else
+						until not getgenv().__AutoSeaDungeonBusy or (not Settings["Auto Sea Event"] and not getgenv().__UnlockGalleonFarmingValor)
+					elseif not isMirror then
 						getgenv().__CompletedCaveGates = getgenv().__CompletedCaveGates or setmetatable({}, { __mode = "k" })
 						getgenv().__CompletedCaveGates[b] = tick()
 					end
@@ -30448,10 +31492,10 @@ function AutoSeabeast()
 				end
 			end
 		until not isSeaEventAlive(b)
-			or not Settings["Auto Sea Event"]
+			or (not Settings["Auto Sea Event"] and not getgenv().__UnlockGalleonFarmingValor)
 		getgenv().__LastSeaCombatAt = os.clock()
-		local nextSeaTarget = Settings["Auto Sea Event"] and DetectSeaEvents() or nil
-		if not nextSeaTarget and Settings["Auto Sea Event"] then
+		local nextSeaTarget = (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and DetectSeaEvents() or nil
+		if not nextSeaTarget and (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) then
 			for _ = 1, 8 do
 				task.wait(0.05)
 				nextSeaTarget = DetectSeaEvents()
@@ -30588,28 +31632,10 @@ ToggleFindMirage = FarmingSeaEventSection.CreateToggle(
 						if not game:GetService("Workspace").Map:FindFirstChild("MysticIsland") then
 							getgenv().RespawnMirage = true
 							local P = checkboat()
-							local pPos = P and GetBoatWorldPos(P)
 							local wrongDock = P and IsBoatAtTikiWrongDock(P)
-							if not P or wrongDock or (pPos and t:DistanceFromCharacter(pPos) >= 4000) then
-								y()
-								if isPlayerSeatedInBoat() then
-									unseatFromBoat()
-								end
-								local Y = GetTikiBackDealerPurchaseCFrame()
-								local hrpNow = t.Character and t.Character:FindFirstChild("HumanoidRootPart")
-								if hrpNow and (Y.Position - hrpNow.Position).Magnitude > 8 then
-									if (Y.Position - hrpNow.Position).Magnitude > 1000 then
-										if game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value == "Tiki" then
-											t.Character.Humanoid.Health = 0
-											return
-										end
-									end
-									toTarget(Y)
-								else
-									local bName = ResolveSelectedBoatName() or "PirateBrigade"
-									game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
-									wait(3)
-								end
+							local boatTooFar = P and IsBoatTooFar(P)
+							if not P or wrongDock or boatTooFar then
+								AcquireOrRebuyBoat(P)
 							elseif isPlayerSeatedInBoat() then
 								local Y_goal = Vector3.new(-118834.515625, 160, -78.9505844116211 + 99999999)
 								local H_back = Vector3.new(-32975.9921875, 160, 25963.7109375)
@@ -31014,25 +32040,12 @@ function AutoSpawnKitsune()
 			return
 		end
 	end
-	if not P or IsBoatAtTikiWrongDock(P) then
-		y()
-		if isPlayerSeatedInBoat() then
-			unseatFromBoat()
+	if not P or IsBoatAtTikiWrongDock(P) or IsBoatTooFar(P) then
+		if not ResolveSelectedBoatName() then
+			WarnOnce("SelectBoat", "Chon thuyen o Sea Event > Select Boat truoc da.")
+			return
 		end
-		local Y = CFrame.new(-13.488054275512695, 10.311711311340332, 2927.692)
-		Y = (function() if game.PlaceId == getgenv().CheckPlaceId then return GetTikiBackDealerPurchaseCFrame() else return Y end end)()
-		local hrpNow = t.Character and t.Character:FindFirstChild("HumanoidRootPart")
-		if hrpNow and (Y.Position - hrpNow.Position).Magnitude > 8 then
-			toTarget(Y)
-		else
-			local bName = ResolveSelectedBoatName()
-			if not bName then
-				WarnOnce("SelectBoat", "Chon thuyen o Sea Event > Select Boat truoc da.")
-				return
-			end
-			game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
-			task.wait(3)
-		end
+		AcquireOrRebuyBoat(P)
 		return
 	end
 	NoclipBoat(P)
@@ -31225,9 +32238,15 @@ function checkboatFind()
 		end
 	end
 end
-g, s, a, I = {}, next, game:GetService("ReplicatedStorage").RockGenerator.Rocks:GetChildren()
-for y, y in s, a, I do
-	table.insert(g, y.Name)
+g = {}
+do
+	local rg = game:GetService("ReplicatedStorage"):FindFirstChild("RockGenerator")
+	local rks = rg and rg:FindFirstChild("Rocks")
+	if rks then
+		for _, y in next, rks:GetChildren() do
+			table.insert(g, y.Name)
+		end
+	end
 end
 function DetectRockNear(s)
 	local g, I = s.VehicleSeat.Position, s:GetAttribute("Size")
@@ -31304,25 +32323,9 @@ function AutoFindLeviathan()
 		getgenv().RespawnLeviathan = true
 		local I = checkboat()
 		local wrongDock = I and IsBoatAtTikiWrongDock(I)
-		if (not I or wrongDock) and Settings["Auto Buy Boat Beast Hunter"] then
-			y()
-			if isPlayerSeatedInBoat() then
-				unseatFromBoat()
-			end
-			local dealerCF = GetTikiBackDealerPurchaseCFrame()
-			local hrpNow = t.Character and t.Character:FindFirstChild("HumanoidRootPart")
-			if hrpNow and (dealerCF.Position - hrpNow.Position).Magnitude > 8 then
-				if (dealerCF.Position - hrpNow.Position).Magnitude > 1000 then
-					if game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value == "Tiki" then
-						t.Character.Humanoid.Health = 0
-						return
-					end
-				end
-				toTarget(dealerCF)
-			else
-				game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", "Beast Hunter")
-				wait(3)
-			end
+		local boatTooFar = I and IsBoatTooFar(I)
+		if (not I or wrongDock or boatTooFar) and Settings["Auto Buy Boat Beast Hunter"] then
+			AcquireOrRebuyBoat(I, "Beast Hunter")
 		elseif g then
 			getgenv().noclip = false
 			local isSim = g:GetAttribute("ServerSim") == true
@@ -31939,9 +32942,11 @@ local X, g =
 		Vector3.new(5172.72607421875, 23.999813079833984, 3893.62451171875),
 		Vector3.new(5203.80908203125, 24.001039505004883, 2013.0904541015625),
 	}
-playerModule = require(game.Players.LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+playerModule = __BananaSafeRequire(function() return game.Players.LocalPlayer:WaitForChild("PlayerScripts", 8):WaitForChild("PlayerModule", 8) end)
 function AutoMoveTo(l)
-	playerModule:GetClickToMoveController():MoveTo(l, false, false)
+	if playerModule then
+		playerModule:GetClickToMoveController():MoveTo(l, false, false)
+	end
 end
 function DriveBoatToTiki()
 	for _, wp in ipairs(X) do
@@ -32315,11 +33320,20 @@ LeviathanEventSection.CreateToggle(
 	end
 )
 BoatSettingSection = SeaEventTab.CreateSection("Boat Setting")
-local b = table.find({ Enum.Platform.IOS, Enum.Platform.Android }, game:GetService("UserInputService"):GetPlatform())
+local b = (function()
+	local okP, plat = pcall(function() return game:GetService("UserInputService"):GetPlatform() end)
+	if okP and table.find({ Enum.Platform.IOS, Enum.Platform.Android }, plat) then
+		return true
+	end
+	return getgenv().__BananaIsMobile == true
+end)()
 FLYING = false
 QEfly = true
 iyflyspeed = 1
-IYMouse = IYMouse or game:GetService("Players").LocalPlayer:GetMouse()
+do
+	local okM, mObj = pcall(function() return game:GetService("Players").LocalPlayer:GetMouse() end)
+	IYMouse = IYMouse or (okM and mObj) or nil
+end
 function getRoot(s)
 	return s:FindFirstChild("HumanoidRootPart") or (s:FindFirstChild("Torso")) or (s:FindFirstChild("UpperTorso"))
 end
@@ -32327,9 +33341,10 @@ function sFLY(s)
 	repeat
 		wait()
 	until t and t.Character and (getRoot(t.Character)) and (t.Character:FindFirstChildOfClass("Humanoid"))
+	local _mWait = tick()
 	repeat
 		wait()
-	until IYMouse
+	until IYMouse or tick() - _mWait > 2
 	if flyKeyDown or flyKeyUp then
 		flyKeyDown:Disconnect()
 		flyKeyUp:Disconnect()
@@ -32390,39 +33405,41 @@ function sFLY(s)
 			end
 		end)
 	end
-	flyKeyDown = IYMouse.KeyDown:Connect(function(X)
-		if X:lower() == "w" then
-			g.F = s and vehicleflyspeed or iyflyspeed
-		elseif X:lower() == "s" then
-			g.B = -(s and vehicleflyspeed or iyflyspeed)
-		elseif X:lower() == "a" then
-			g.L = -(s and vehicleflyspeed or iyflyspeed)
-		elseif X:lower() == "d" then
-			g.R = s and vehicleflyspeed or iyflyspeed
-		elseif QEfly and X:lower() == "e" then
-			g.Q = (s and vehicleflyspeed or iyflyspeed) * 2
-		elseif QEfly and X:lower() == "q" then
-			g.E = -(s and vehicleflyspeed or iyflyspeed) * 2
-		end
-		pcall(function()
-			workspace.CurrentCamera.CameraType = Enum.CameraType.Track
+	if IYMouse then
+		flyKeyDown = IYMouse.KeyDown:Connect(function(X)
+			if X:lower() == "w" then
+				g.F = s and vehicleflyspeed or iyflyspeed
+			elseif X:lower() == "s" then
+				g.B = -(s and vehicleflyspeed or iyflyspeed)
+			elseif X:lower() == "a" then
+				g.L = -(s and vehicleflyspeed or iyflyspeed)
+			elseif X:lower() == "d" then
+				g.R = s and vehicleflyspeed or iyflyspeed
+			elseif QEfly and X:lower() == "e" then
+				g.Q = (s and vehicleflyspeed or iyflyspeed) * 2
+			elseif QEfly and X:lower() == "q" then
+				g.E = -(s and vehicleflyspeed or iyflyspeed) * 2
+			end
+			pcall(function()
+				workspace.CurrentCamera.CameraType = Enum.CameraType.Track
+			end)
 		end)
-	end)
-	flyKeyUp = IYMouse.KeyUp:Connect(function(s)
-		if s:lower() == "w" then
-			g.F = 0
-		elseif s:lower() == "s" then
-			g.B = 0
-		elseif s:lower() == "a" then
-			g.L = 0
-		elseif s:lower() == "d" then
-			g.R = 0
-		elseif s:lower() == "e" then
-			g.Q = 0
-		elseif s:lower() == "q" then
-			g.E = 0
-		end
-	end)
+		flyKeyUp = IYMouse.KeyUp:Connect(function(s)
+			if s:lower() == "w" then
+				g.F = 0
+			elseif s:lower() == "s" then
+				g.B = 0
+			elseif s:lower() == "a" then
+				g.L = 0
+			elseif s:lower() == "d" then
+				g.R = 0
+			elseif s:lower() == "e" then
+				g.Q = 0
+			elseif s:lower() == "q" then
+				g.E = 0
+			end
+		end)
+	end
 	_()
 end
 function randomStringfly()
@@ -32471,7 +33488,7 @@ local function X(I, _)
 		Vector3.new(),
 		Vector3.new(0, 0, 0),
 		Vector3.new(9000000000, 9000000000, 9000000000),
-		require(I.PlayerScripts:WaitForChild("PlayerModule"):WaitForChild("ControlModule")),
+		__BananaSafeRequire(function() return I.PlayerScripts:WaitForChild("PlayerModule", 8):WaitForChild("ControlModule", 8) end),
 		Instance.new("BodyVelocity")
 	J.Name = s
 	J.Parent = y
@@ -32538,7 +33555,11 @@ local function X(I, _)
 				g.PlatformStand = true
 			end
 			l.Velocity = Y
-			g = C:GetMoveVector()
+			if C and type(C.GetMoveVector) == "function" then
+				g = C:GetMoveVector()
+			else
+				g = Vector3.new()
+			end
 			if g.X > 0 then
 				l.Velocity = l.Velocity + P.CFrame.RightVector * (g.X * ((_ and vehicleflyspeed or iyflyspeed) * 50))
 			end
@@ -33092,16 +34113,20 @@ function AutoUpgradeRaceDraco()
 		if not getgenv().KilledTerroshark then
 			local b, X = CheckNameBoss("Terrorshark"), checkboat()
 			if not b then
-				if not X or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(X)) then
-					if getgenv().StopSailBoat then
-						getgenv().StopSailBoat()
-					end
-					local g = GetTikiBackDealerPurchaseCFrame()
-					if (g.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-						toTarget(g)
+				if not X or (getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(X)) or (getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(X)) then
+					if getgenv().AcquireOrRebuyBoat then
+						getgenv().AcquireOrRebuyBoat(X)
 					else
-						local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-						game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+						if getgenv().StopSailBoat then
+							getgenv().StopSailBoat()
+						end
+						local g = GetTikiBackDealerPurchaseCFrame()
+						if (g.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
+							toTarget(g)
+						else
+							local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
+							game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
+						end
 					end
 				else
 					local g = DecectPartRoughSea()
@@ -33763,35 +34788,9 @@ function FullyDraco()
 						local g = checkboat()
 						local gPos = g and getgenv().GetBoatWorldPos and getgenv().GetBoatWorldPos(g) or (g and g.WorldPivot.Position)
 						local wrongDock = g and getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(g)
-						if not g or wrongDock or (gPos and t:DistanceFromCharacter(gPos) >= 4000) then
-							if getgenv().StopSailBoat then
-								getgenv().StopSailBoat()
-							end
-							local R = GetTikiBackDealerPurchaseCFrame()
-							if (R.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-								if (R.Position - t.Character.HumanoidRootPart.Position).Magnitude > 1000 then
-									if
-										not t:GetAttribute("CurrentLocation")
-										or t:GetAttribute("CurrentLocation") ~= "Tiki Outpost"
-									then
-										if
-											game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value
-												== "Tiki"
-											or game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value
-												== "Tiki2"
-										then
-											t.Character.Humanoid.Health = 0
-											return
-										end
-									end
-								end
-								toTarget(R)
-							else
-								local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-								game:GetService("ReplicatedStorage").Remotes.CommF_
-									:InvokeServer("BuyBoat", bName)
-								wait(3)
-							end
+						local boatTooFar = g and getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(g)
+						if not g or wrongDock or boatTooFar then
+							AcquireOrRebuyBoat(g)
 						elseif (getgenv().isPlayerSeatedInBoat and getgenv().isPlayerSeatedInBoat()) or t.Character.Humanoid.Sit then
 							task.spawn(function()
 								NoclipBoat(g)
@@ -38123,24 +39122,9 @@ function AutoFindPrehistoric()
 		local g = checkboat()
 		local gPos = g and getgenv().GetBoatWorldPos and getgenv().GetBoatWorldPos(g) or (g and g.WorldPivot.Position)
 		local wrongDock = g and getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(g)
-		if not g or wrongDock or (gPos and t:DistanceFromCharacter(gPos) >= 4000) then
-			if getgenv().StopSailBoat then
-				getgenv().StopSailBoat()
-			end
-			local f = GetTikiBackDealerPurchaseCFrame()
-			if (f.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-				if (f.Position - t.Character.HumanoidRootPart.Position).Magnitude > 1000 then
-					if game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value == "Tiki" then
-						t.Character.Humanoid.Health = 0
-						return
-					end
-				end
-				toTarget(f)
-			else
-				local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-				game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
-				wait(3)
-			end
+		local boatTooFar = g and getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(g)
+		if not g or wrongDock or boatTooFar then
+			AcquireOrRebuyBoat(g)
 		elseif (getgenv().isPlayerSeatedInBoat and getgenv().isPlayerSeatedInBoat()) or t.Character.Humanoid.Sit then
 			local fGoal = Vector3.new(-118834.515625, 160, -78.9505844116211 + 99999999)
 			local RBack = Vector3.new(-32975.9921875, 160, 25963.7109375)
@@ -38644,32 +39628,9 @@ function FullyEventVolcano()
 				local g = checkboat()
 				local gPos = g and getgenv().GetBoatWorldPos and getgenv().GetBoatWorldPos(g) or (g and g.WorldPivot.Position)
 				local wrongDock = g and getgenv().IsBoatAtTikiWrongDock and getgenv().IsBoatAtTikiWrongDock(g)
-				if not g or wrongDock or (gPos and t:DistanceFromCharacter(gPos) >= 4000) then
-					if getgenv().StopSailBoat then
-						getgenv().StopSailBoat()
-					end
-					local f = GetTikiBackDealerPurchaseCFrame()
-					if (f.Position - t.Character.HumanoidRootPart.Position).Magnitude > 8 then
-						if (f.Position - t.Character.HumanoidRootPart.Position).Magnitude > 1000 then
-							if
-								not t:GetAttribute("CurrentLocation")
-								or t:GetAttribute("CurrentLocation") ~= "Tiki Outpost"
-							then
-								if
-									game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value == "Tiki"
-									or game:GetService("Players").LocalPlayer.Data.LastSpawnPoint.Value == "Tiki2"
-								then
-									t.Character.Humanoid.Health = 0
-									return
-								end
-							end
-						end
-						toTarget(f)
-					else
-						local bName = (getgenv().ResolveSelectedBoatName and getgenv().ResolveSelectedBoatName()) or "PirateBrigade"
-						game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", bName)
-						wait(3)
-					end
+				local boatTooFar = g and getgenv().IsBoatTooFar and getgenv().IsBoatTooFar(g)
+				if not g or wrongDock or boatTooFar then
+					AcquireOrRebuyBoat(g)
 				elseif (getgenv().isPlayerSeatedInBoat and getgenv().isPlayerSeatedInBoat()) or t.Character.Humanoid.Sit then
 					task.spawn(function()
 						NoclipBoat(g)
@@ -39337,6 +40298,9 @@ SettingsAimbotSection.CreateToggle(
 	{ Title = "Auto Aimbot", Desc = nil, Default = Settings["Auto Aimbot"] or false },
 	function(b)
 		if b then
+			if type(getgenv().__BananaEnsureNamecallHook) == "function" then
+				getgenv().__BananaEnsureNamecallHook()
+			end
 			spawn(function()
 				while Settings["Auto Aimbot"] and (task.wait()) do
 					pcall(function()
@@ -39368,11 +40332,17 @@ SettingsAimbotSection.CreateToggle(
 SettingsAimbotSection.CreateToggle(
 	{ Title = "Auto Aimbot Gun", Desc = nil, Default = Settings["Auto Aimbot Gun"] or false },
 	function(b)
+		if b and type(getgenv().__BananaEnsureNamecallHook) == "function" then
+			getgenv().__BananaEnsureNamecallHook()
+		end
 		SaveSettings("Auto Aimbot Gun", b)
 	end
 )
-local b = require(game:GetService("ReplicatedStorage").Modules.CombatUtil).GetTargetPosition
-require(game:GetService("ReplicatedStorage").Modules.CombatUtil).GetTargetPosition = function(s, X, g, f, R)
+do
+local _combatUtilMod = __BananaSafeRequire(function() return game:GetService("ReplicatedStorage").Modules:FindFirstChild("CombatUtil") end)
+local b = _combatUtilMod and _combatUtilMod.GetTargetPosition
+if _combatUtilMod then
+_combatUtilMod.GetTargetPosition = function(s, X, g, f, R)
 	-- [FIX v5] Aim assist sung: uu tien AimPos / GunAimPart / AttackingMob / PVP aimbot
 	local aim = getgenv().AimPos
 	if aim and typeof(aim) == "CFrame" and tostring(aim.X) ~= "nan" then
@@ -39421,6 +40391,8 @@ require(game:GetService("ReplicatedStorage").Modules.CombatUtil).GetTargetPositi
 		end
 	end
 	return b(s, X, g, f, R)
+end
+end
 end
 MISCPVPSection = PvpTab.CreateSection("MISC PVP")
 MISCPVPSection.CreateSlider(
@@ -39808,60 +40780,75 @@ spawn(function()
 		end
 	end)
 end)
-pcall(function()
-	if getgenv().__BC_NAMECALL == game.JobId then return end
-	getgenv().__BC_NAMECALL = game.JobId
-	local wrapC = type(newcclosure) == "function" and newcclosure or function(f) return f end
-	local getMethod = type(getnamecallmethod) == "function" and getnamecallmethod or nil
-	if not getMethod then return end
-	local function makeHook(oldNC)
-		return wrapC(function(self, ...)
-			local Method = getMethod()
-			local Args = { ... }
-			if
-				Method == "FireServer"
-				and AimPos
-				and tostring(AimPos.X) ~= "nan"
-				and (
-					self.Name == "RemoteEvent"
-					or self.Name == "RE/ShootGunEvent"
-					or (type(self.Name) == "string" and self.Name:find("ShootGun", 1, true))
-				)
-			then
-				if #Args >= 1 and typeof(Args[1]) == "Vector3" then
-					Args[1] = AimPos.Position
+getgenv().__BananaEnsureNamecallHook = function()
+	pcall(function()
+		if getgenv().__BC_NAMECALL == game.JobId then return end
+		if not getgenv().__BananaHasNativeNewcclosure then return end
+		getgenv().__BC_NAMECALL = game.JobId
+		local wrapC = type(newcclosure) == "function" and newcclosure or function(f) return f end
+		local getMethod = type(getnamecallmethod) == "function" and getnamecallmethod or nil
+		if not getMethod then return end
+		local function makeHook(oldNC)
+			return wrapC(function(self, ...)
+				if not AimPos then
+					return oldNC(self, ...)
 				end
-				if #Args >= 1 and typeof(Args[1]) == "CFrame" then
-					Args[1] = AimPos
+				if type(checkcaller) == "function" and checkcaller() then
+					return oldNC(self, ...)
 				end
-				if #Args >= 2 and typeof(Args[2]) == "table" and getgenv().GunAimPart and getgenv().GunAimPart.Parent then
-					Args[2] = { getgenv().GunAimPart }
+				local Method = getMethod()
+				if Method ~= "FireServer" then
+					return oldNC(self, ...)
 				end
-			end
-			return oldNC(self, unpack(Args))
-		end)
-	end
-	if type(hookmetamethod) == "function" then
-		local oldNC
-		oldNC = hookmetamethod(game, "__namecall", makeHook(function(...)
-			return oldNC(...)
-		end))
-	elseif type(getrawmetatable) == "function" then
-		local MT = getrawmetatable(game)
-		if MT and MT.__namecall then
-			local OldNameCall = MT.__namecall
-			if type(setreadonly) == "function" then
-				setreadonly(MT, false)
-				MT.__namecall = makeHook(OldNameCall)
-				setreadonly(MT, true)
-			elseif type(make_writeable) == "function" then
-				make_writeable(MT)
-				MT.__namecall = makeHook(OldNameCall)
-				if type(make_readonly) == "function" then make_readonly(MT) end
+				local sName = self and self.Name
+				if
+					tostring(AimPos.X) ~= "nan"
+					and (
+						sName == "RemoteEvent"
+						or sName == "RE/ShootGunEvent"
+						or (type(sName) == "string" and sName:find("ShootGun", 1, true))
+					)
+				then
+					local Args = { ... }
+					if #Args >= 1 and typeof(Args[1]) == "Vector3" then
+						Args[1] = AimPos.Position
+					end
+					if #Args >= 1 and typeof(Args[1]) == "CFrame" then
+						Args[1] = AimPos
+					end
+					if #Args >= 2 and typeof(Args[2]) == "table" and getgenv().GunAimPart and getgenv().GunAimPart.Parent then
+						Args[2] = { getgenv().GunAimPart }
+					end
+					return oldNC(self, unpack(Args))
+				end
+				return oldNC(self, ...)
+			end)
+		end
+		if type(hookmetamethod) == "function" then
+			local oldNC
+			oldNC = hookmetamethod(game, "__namecall", makeHook(function(...)
+				return oldNC(...)
+			end))
+		elseif type(getrawmetatable) == "function" then
+			local MT = getrawmetatable(game)
+			if MT and MT.__namecall then
+				local OldNameCall = MT.__namecall
+				if type(setreadonly) == "function" then
+					setreadonly(MT, false)
+					MT.__namecall = makeHook(OldNameCall)
+					setreadonly(MT, true)
+				elseif type(make_writeable) == "function" then
+					make_writeable(MT)
+					MT.__namecall = makeHook(OldNameCall)
+					if type(make_readonly) == "function" then make_readonly(MT) end
+				end
 			end
 		end
-	end
-end)
+	end)
+end
+if not getgenv().__BananaIsMobile or Settings["Auto Aimbot"] or Settings["Auto Aimbot Gun"] then
+	getgenv().__BananaEnsureNamecallHook()
+end
 x = game:GetService("RunService")
 
 if not getgenv().__NOCLIP_STEPPED then
@@ -39892,28 +40879,39 @@ if not getgenv().__NOCLIP_STEPPED then
 	end)
 end
 
-local function safeRequire(getModule)
-	local ok, res = pcall(function()
-		return require(getModule())
-	end)
-	return ok and res or nil
+do
+	local function safeRequire(getModule)
+		local ok, res = pcall(function()
+			return require(getModule())
+		end)
+		return ok and res or nil
+	end
+	local RS = game:GetService("ReplicatedStorage")
+	runAsync = safeRequire(function() return RS.Util.runAsync end)
+	Spinner = safeRequire(function() return RS.Controllers.UI.Spinner end)
+	SharedGachaUtil = safeRequire(function() return RS.Modules.Gacha.SharedGachaUtil end)
+	TextUtil = safeRequire(function() return RS.Modules.Util.TextUtil end)
 end
-local RS = game:GetService("ReplicatedStorage")
-runAsync = safeRequire(function() return RS.Util.runAsync end)
-Spinner = safeRequire(function() return RS.Controllers.UI.Spinner end)
-SharedGachaUtil = safeRequire(function() return RS.Modules.Gacha.SharedGachaUtil end)
-TextUtil = safeRequire(function() return RS.Modules.Util.TextUtil end)
 if not getgenv().BananaCatMainLoop then
 	getgenv().BananaCatMainLoop = true
 	lastHopTick = tick()
 	lastFruitTick = tick()
+	local lastSimTick = 0
+	local canSimRadius = (type(sethiddenproperty) == "function")
 	x.RenderStepped:Connect(function()
 		if getgenv().__BF_TELEPORTING then
 			return
 		end
-		pcall(function()
-			sethiddenproperty(t, "SimulationRadius", 5000)
-		end)
+		local simInterval = getgenv().__BananaIsMobile and 2.0 or 0.5
+		if canSimRadius and tick() - lastSimTick >= simInterval then
+			lastSimTick = tick()
+			local okSim = pcall(function()
+				sethiddenproperty(t, "SimulationRadius", 5000)
+			end)
+			if not okSim then
+				canSimRadius = false
+			end
+		end
 		if tick() - lastHopTick >= 500 then
 			lastHopTick = tick()
 			pcall(function()
@@ -39933,7 +40931,7 @@ if not getgenv().BananaCatMainLoop then
 					)
 				end
 			end
-			local T = t.Character:FindFirstChild("HumanoidRootPart")
+			local T = t and t.Character and t.Character:FindFirstChild("HumanoidRootPart")
 			local secretOn = IsSecretQuestOn()
 			if T and secretOn and not T:FindFirstChild("FloatForce") then
 				local ff = Instance.new("BodyVelocity")
@@ -40131,3 +41129,4 @@ if not getgenv().BananaCatMainLoop then
 	end)
 end
 getgenv().__BF_LOADED = game.JobId
+getgenv().__BananaStartingJob = nil
