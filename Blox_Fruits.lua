@@ -9,7 +9,10 @@
 -- Cach chay: loadstring(game:HttpGet("LINK FILE NAY"))() | hoac paste truc tiep vao executor
 do
 	local __curJob = (type(game.JobId) == "string" and game.JobId ~= "") and game.JobId or ("place:" .. tostring(game.PlaceId))
-	local menuAlive = getgenv().__BananaFindMenuGui and getgenv().__BananaFindMenuGui() ~= nil
+	local okAlive, resAlive = pcall(function()
+		return getgenv().__BananaFindMenuGui and getgenv().__BananaFindMenuGui() ~= nil
+	end)
+	local menuAlive = okAlive and resAlive == true
 	if
 		(getgenv().__BF_LOADED == game.JobId and game.JobId ~= "" and menuAlive)
 		or (getgenv().__BananaStartingJob == __curJob and type(getgenv().__BananaStartTick) == "number" and os.clock() - getgenv().__BananaStartTick < 25)
@@ -139,7 +142,7 @@ do
 			end
 		end
 		local okC, cg = pcall(function() return game:GetService("CoreGui") end)
-		if okC and typeof(cg) == "Instance" and pcall(cg.GetChildren, cg) then
+		if okC and typeof(cg) == "Instance" and pcall(function() return cg:GetChildren() end) then
 			return cg
 		end
 		local okP, lp = pcall(function() return game:GetService("Players").LocalPlayer end)
@@ -150,7 +153,7 @@ do
 		local roots, seen = {}, {}
 		local function addRoot(r)
 			if typeof(r) == "Instance" and not seen[r] then
-				local okR = pcall(r.GetChildren, r)
+				local okR = pcall(function() return r:GetChildren() end)
 				if okR then
 					seen[r] = true
 					table.insert(roots, r)
@@ -4468,6 +4471,7 @@ function ToggleNoclip()
 		or Settings["Auto Raid"]
 		or Settings["Auto Sea Event"]
 		or Settings["Auto Shipwright"]
+		or Settings["Auto Unlock Galleon"]
 		or Settings["Teleport Acient Clock"]
 		or Settings["Auto Upgrade Race V2-V3"]
 		or Settings["Auto Trial"]
@@ -4613,7 +4617,7 @@ getgenv().TweenManager = {
 		return d
 	end,
 	CancelCurrent = function()
-		if Settings and IsSecretQuestOn() then
+		if (Settings and IsSecretQuestOn()) or (getgenv().IsSeaEventAirborne and getgenv().IsSeaEventAirborne()) then
 			TweenManager.CancelTweenOnly()
 			return
 		end
@@ -4644,6 +4648,26 @@ getgenv().TweenManager = {
 TweenManager = getgenv().TweenManager
 -- [StopFix] Dừng toàn bộ tween/bay khi tắt toggle
 getgenv().__TweenBlockUntil = 0
+getgenv().IsSeaEventAirborne = function()
+	if not getgenv().__SeaEventKeepAirborne then
+		return false
+	end
+	if not (Settings and (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor)) then
+		return false
+	end
+	if getgenv().__AutoSeaDungeonBusy or getgenv().__SeaBoardingNowSitting then
+		return false
+	end
+	local ch = t and t.Character
+	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+	if not ch or not hum or hum.Health <= 0 then
+		return false
+	end
+	if hum.Sit or hum.SeatPart ~= nil then
+		return false
+	end
+	return true
+end
 getgenv().__StopAllTweens = function()
 	pcall(function()
 		TweenManager.CancelTweenOnly()
@@ -6242,7 +6266,7 @@ function toTarget(P, e)
 		if getgenv().__BoardingBoat then
 			return
 		end
-		if Settings["Auto Sea Event"] and not getgenv().__FightingSeaEventTarget then
+		if (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and not getgenv().__FightingSeaEventTarget then
 			return
 		end
 		TweenManager.CancelCurrent()
@@ -28210,142 +28234,353 @@ SettingSeaEventSection.CreateDropdown(
 		SaveSettings("Select Boat", l)
 	end
 )
-local StatusGalleonLabel = SettingSeaEventSection.CreateLabel({ Title = "Thuyền 6k (Galleon): Đang kiểm tra..." })
-local function GetGalleonUnlockState(forceRefreshCraft)
-	local LP = game:GetService("Players").LocalPlayer
-	local RS = game:GetService("ReplicatedStorage")
-	local data = LP and LP:FindFirstChild("Data")
-	local valorObj = data and data:FindFirstChild("Valor")
-	local valor = valorObj and tonumber(valorObj.Value) or 0
-	local crewObj = data and data:FindFirstChild("CrewID")
-	local crewVal = (crewObj and tostring(crewObj.Value)) or tostring(LP and LP:GetAttribute("CrewId") or "")
-	local inCrew = crewVal ~= "" and crewVal ~= "nil"
-	local planks = tonumber(getgenv().__CachedWoodenPlanks or 0) or 0
-	local canCraft = false
-	local nowT = os.clock()
-	if forceRefreshCraft or nowT - (getgenv().__LastGalleonCheckAt or 0) >= 6 then
-		getgenv().__LastGalleonCheckAt = nowT
-		local Net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
-		local craftRF = Net and Net:FindFirstChild("RF/Craft")
-		if craftRF then
-			local okC, resC = pcall(function()
-				return craftRF:InvokeServer("Check", "Galleon")
-			end)
-			if okC and type(resC) == "table" then
-				if type(resC.Required) == "table" then
-					for _, req in ipairs(resC.Required) do
-						if req.Name == "Wooden Plank" then
-							planks = tonumber(req.Count) or planks
-							getgenv().__CachedWoodenPlanks = planks
-						elseif req.Name == "Valor" then
-							valor = tonumber(req.Count) or valor
-						end
-					end
-				end
-				canCraft = resC.Result and resC.Result.Could == true or false
+local StatusGalleonLabel = SettingSeaEventSection.CreateLabel({ Title = "Thuyền 6k & Thợ sửa tàu: Đang kiểm tra..." })
+local GetGalleonUnlockState, TryCraftGalleon
+do
+	local SHIPWRIGHT_BRANCHES = {
+		{ address = "Shipwright/Base", reqLevel = 1, ranks = { { frags = 3000, valor = 0 } } },
+		{
+			address = "Shipwright/Base/PlankScavenger",
+			reqLevel = 5,
+			ranks = {
+				{ frags = 1000, valor = 500 },
+				{ frags = 800, valor = 700 },
+				{ frags = 500, valor = 1000 },
+			},
+		},
+		{
+			address = "Shipwright/Base/ExpertRepair",
+			reqLevel = 12,
+			ranks = {
+				{ frags = 1500, valor = 1000 },
+				{ frags = 1000, valor = 1300 },
+				{ frags = 500, valor = 1800 },
+			},
+		},
+		{
+			address = "Shipwright/Base/MaxHp",
+			reqLevel = 18,
+			ranks = {
+				{ frags = 2000, valor = 1800 },
+				{ frags = 1500, valor = 2000 },
+				{ frags = 1000, valor = 2200 },
+			},
+		},
+		{
+			address = "Shipwright/Base/NoStun",
+			reqLevel = 25,
+			ranks = { { frags = 3000, valor = 5000 } },
+		},
+	}
+
+	local function getSubclassController()
+		local RS = game:GetService("ReplicatedStorage")
+		local ctrls = RS:FindFirstChild("Controllers")
+		local scMod = ctrls and ctrls:FindFirstChild("SubclassController")
+		if scMod then
+			local ok, ctrl = pcall(require, scMod)
+			if ok and type(ctrl) == "table" then
+				return ctrl
 			end
 		end
+		return nil
 	end
-	getgenv().__CachedGalleonCanCraft = canCraft
-	return {
-		inCrew = inCrew,
-		valor = valor,
-		planks = planks,
-		canCraft = canCraft,
-	}
-end
-local function TryCraftGalleon(forceCheck)
-	local RS = game:GetService("ReplicatedStorage")
-	local Net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
-	local craftRF = Net and Net:FindFirstChild("RF/Craft")
-	if not craftRF then return false end
-	local st = GetGalleonUnlockState(forceCheck ~= false)
-	if not st.inCrew or st.valor < 300 or st.planks < 15 then
+
+	local function getNetRF(name)
+		local RS = game:GetService("ReplicatedStorage")
+		local net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
+		return net and net:FindFirstChild(name)
+	end
+
+	local function getShipwrightTeacherCF()
+		local npcs = workspace:FindFirstChild("NPCs")
+		local stNpc = npcs and npcs:FindFirstChild("Shipwright Teacher")
+		local part = stNpc and (stNpc:FindFirstChild("HumanoidRootPart") or stNpc.PrimaryPart or stNpc:FindFirstChildWhichIsA("BasePart"))
+		if part then
+			return part.CFrame * CFrame.new(0, 0, -4)
+		end
+		return CFrame.new(-16528.26, 74.56, 310.86) * CFrame.new(0, 0, -4)
+	end
+
+	local function getShipwrightState(forceFetch)
+		local LP = game:GetService("Players").LocalPlayer
+		local data = LP and LP:FindFirstChild("Data")
+		local valor = data and data:FindFirstChild("Valor") and tonumber(data.Valor.Value) or 0
+		local frags = data and data:FindFirstChild("Fragments") and tonumber(data.Fragments.Value) or 0
+		local rawSub = data and data:FindFirstChild("Subclass") and tostring(data.Subclass.Value or "") or ""
+		local scCtrl = getSubclassController()
+		local scData = nil
+		if scCtrl and type(scCtrl.GetSubclassData) == "function" then
+			local okD, resD = pcall(function()
+				return scCtrl:GetSubclassData()
+			end)
+			if okD and type(resD) == "table" then
+				scData = resD
+			end
+		end
+		if (not scData or forceFetch) then
+			local rfData = getNetRF("RF/SubclassData")
+			if rfData then
+				local okR, resR = pcall(function()
+					return rfData:InvokeServer()
+				end)
+				if okR and type(resR) == "table" then
+					scData = resR
+				end
+			end
+		end
+		if type(scData) == "table" then
+			if tonumber(scData.Valor) then valor = tonumber(scData.Valor) end
+			if tonumber(scData.Fragments) then frags = tonumber(scData.Fragments) end
+		end
+		local swRec = type(scData) == "table" and type(scData.Subclasses) == "table" and scData.Subclasses.Shipwright or nil
+		local owned = type(swRec) == "table" or rawSub == "Shipwright"
+		local equipped = (type(scData) == "table" and scData.Equipped == "Shipwright") or (rawSub == "Shipwright")
+		local level = type(swRec) == "table" and tonumber(swRec.Level) or (owned and 1 or 0)
+		local exp = type(swRec) == "table" and tonumber(swRec.Experience) or 0
+		local branches = (type(swRec) == "table" and type(swRec.Branches) == "table") and swRec.Branches or {}
+		local totalRank, maxRank = 0, 0
+		local nextUpgrade = nil
+		for _, b in ipairs(SHIPWRIGHT_BRANCHES) do
+			local bMax = #b.ranks
+			maxRank = maxRank + bMax
+			local curR = (type(branches[b.address]) == "table" and tonumber(branches[b.address].Rank)) or 0
+			if owned and b.address == "Shipwright/Base" and curR < 1 then
+				curR = 1
+			end
+			curR = math.clamp(curR, 0, bMax)
+			totalRank = totalRank + curR
+			if owned and not nextUpgrade and curR < bMax then
+				local rPrice = b.ranks[curR + 1] or { frags = 0, valor = 0 }
+				nextUpgrade = {
+					address = b.address,
+					reqLevel = b.reqLevel,
+					nextRank = curR + 1,
+					maxBranchRank = bMax,
+					frags = rPrice.frags or 0,
+					valor = rPrice.valor or 0,
+				}
+			end
+		end
+		return {
+			owned = owned,
+			equipped = equipped,
+			level = level,
+			exp = exp,
+			frags = frags,
+			valor = valor,
+			atNpc = type(scData) == "table" and scData.AtNpc == true or false,
+			totalRank = totalRank,
+			maxRank = maxRank,
+			nextUpgrade = nextUpgrade,
+			isMaxed = owned and (nextUpgrade == nil),
+			seaCleared = data and data:FindFirstChild("SeaEventsCleared") and tonumber(data.SeaEventsCleared.Value) or 0,
+		}
+	end
+	getgenv().GetShipwrightProgress = getShipwrightState
+
+	local function ensureNearShipwrightTeacher()
+		local LP = game:GetService("Players").LocalPlayer
+		local ch = LP and LP.Character
+		local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+		local targetCF = getShipwrightTeacherCF()
+		if type(getgenv().StopSailBoat) == "function" then pcall(getgenv().StopSailBoat) end
+		if type(unseatFromBoat) == "function" then pcall(unseatFromBoat) end
+		if hrp and (hrp.Position - targetCF.Position).Magnitude > 14 then
+			toTarget(targetCF, true)
+			task.wait(0.25)
+			return false
+		end
+		return hrp ~= nil
+	end
+
+	GetGalleonUnlockState = function(forceRefreshCraft)
+		local LP = game:GetService("Players").LocalPlayer
+		local RS = game:GetService("ReplicatedStorage")
+		local data = LP and LP:FindFirstChild("Data")
+		local valorObj = data and data:FindFirstChild("Valor")
+		local valor = valorObj and tonumber(valorObj.Value) or 0
+		local crewObj = data and data:FindFirstChild("CrewID")
+		local rawCrew = (crewObj and tostring(crewObj.Value)) or ""
+		if rawCrew == "" or rawCrew == "nil" then
+			rawCrew = tostring(LP and LP:GetAttribute("CrewId") or "")
+		end
+		local inCrew = rawCrew ~= "" and rawCrew ~= "nil"
+		local planks = tonumber(getgenv().__CachedWoodenPlanks or 0) or 0
+		local canCraft = getgenv().__CachedGalleonCanCraft == true
+		local unlocked = getgenv().__CachedGalleonUnlocked == true
+		local nowT = os.clock()
+		local sw = getShipwrightState(forceRefreshCraft)
+		if sw and tonumber(sw.valor) and sw.valor > valor then
+			valor = sw.valor
+		end
+		if forceRefreshCraft or nowT - (getgenv().__LastGalleonCheckAt or 0) >= 6 then
+			getgenv().__LastGalleonCheckAt = nowT
+			local craftRF = getNetRF("RF/Craft")
+			if craftRF then
+				local okC, resC = pcall(function()
+					return craftRF:InvokeServer("Check", "Galleon")
+				end)
+				if okC and type(resC) == "table" then
+					if type(resC.Required) == "table" then
+						for _, req in ipairs(resC.Required) do
+							if req.Name == "Wooden Plank" then
+								planks = tonumber(req.Count) or planks
+								getgenv().__CachedWoodenPlanks = planks
+							elseif req.Name == "Valor" then
+								valor = tonumber(req.Count) or valor
+							end
+						end
+					end
+					canCraft = (resC.Result and resC.Result.Could == true) or false
+				end
+			end
+			local CommF = RS:FindFirstChild("Remotes") and RS.Remotes:FindFirstChild("CommF_")
+			if CommF then
+				local okU, uTbl = pcall(function()
+					return CommF:InvokeServer("GetUnlockables", "BoatDealer")
+				end)
+				if okU and type(uTbl) == "table" and (uTbl.Galleon or uTbl.Brig or uTbl.CrewBrig) then
+					unlocked = true
+				end
+			end
+			local craftDataRF = getNetRF("RF/GetCraftPlayerData")
+			if not unlocked and craftDataRF then
+				local okD, dTbl = pcall(function()
+					return craftDataRF:InvokeServer()
+				end)
+				if okD and type(dTbl) == "table" and type(dTbl.CraftingRecipes) == "table" then
+					if dTbl.CraftingRecipes.Galleon or dTbl.CraftingRecipes.Brig then
+						unlocked = true
+					end
+				end
+			end
+			getgenv().__CachedGalleonUnlocked = unlocked
+		end
+		getgenv().__CachedGalleonCanCraft = canCraft
+		return {
+			inCrew = inCrew,
+			valor = valor,
+			planks = planks,
+			canCraft = canCraft,
+			unlocked = unlocked,
+			sw = sw,
+		}
+	end
+	getgenv().GetGalleonUnlockState = GetGalleonUnlockState
+
+	TryCraftGalleon = function(forceCheck)
+		local craftRF = getNetRF("RF/Craft")
+		if not craftRF then return false end
+		local st = GetGalleonUnlockState(forceCheck ~= false)
+		if st.unlocked then
+			getgenv().__CachedGalleonUnlocked = true
+			return true
+		end
+		if not st.canCraft and (not st.inCrew or st.valor < 300 or st.planks < 15) then
+			return false
+		end
+		local okCraft, resCraft = pcall(function()
+			return craftRF:InvokeServer("Craft", "Galleon", 1)
+		end)
+		if okCraft and (resCraft == true or resCraft == 1 or (type(resCraft) == "table" and resCraft.Success ~= false)) then
+			getgenv().__CachedGalleonUnlocked = true
+			return true
+		end
+		task.wait(0.25)
+		local stAfter = GetGalleonUnlockState(true)
+		if stAfter.unlocked or (st.valor >= 300 and stAfter.valor < st.valor) then
+			getgenv().__CachedGalleonUnlocked = true
+			return true
+		end
 		return false
 	end
-	local okCraft, resCraft = pcall(function()
-		return craftRF:InvokeServer("Craft", "Galleon", 1)
-	end)
-	return okCraft and resCraft == true
-end
-getgenv().TryCraftGalleon = TryCraftGalleon
-task.spawn(function()
-	while task.wait(5) do
-		if SeaEventTab and StatusGalleonLabel then
-			pcall(function()
-				local st = GetGalleonUnlockState(false)
-				StatusGalleonLabel.SetText(string.format(
-					"Galleon (6k HP): Crew [%s] | Valor [%d/300] | Ván [%d/15]",
-					st.inCrew and "Có" or "Chưa",
-					math.min(st.valor, 9999),
-					math.min(st.planks, 999)
-				))
-			end)
+	getgenv().TryCraftGalleon = TryCraftGalleon
+
+	local function formatStatusLabel(st, extraMsg)
+		local sw = st.sw or {}
+		local swStr = sw.owned
+			and string.format("Thợ Tàu Lv.%d/25 (%d/%d)", sw.level or 1, sw.totalRank or 1, sw.maxRank or 11)
+			or "Thợ Tàu [Chưa mở]"
+		if st.unlocked and sw.isMaxed then
+			return "Galleon (6k HP) & Thợ Sửa Tàu: ĐÃ MAX FULL!"
+		elseif type(extraMsg) == "string" and extraMsg ~= "" then
+			return string.format("%s | %s | Crew [%s] | Ván [%d]", swStr, extraMsg, st.inCrew and "Có" or "Chưa", math.min(st.planks or 0, 999))
 		end
+		return string.format(
+			"%s | Crew [%s] | Valor [%d] | Ván [%d/15]",
+			swStr,
+			st.inCrew and "Có" or "Chưa",
+			math.min(st.valor or 0, 9999),
+			math.min(st.planks or 0, 999)
+		)
 	end
-end)
-SettingSeaEventSection.CreateToggle(
-	{
-		Title = "Tự Động Lấy Thuyền Mới (Galleon 6k Máu)",
-		Desc = "Tự tạo Crew -> Farm 15 Wooden Plank (cây) -> Farm 300 Valor (Sea Event) -> Craft Galleon (Brig) & chọn thuyền",
-		Default = Settings["Auto Unlock Galleon"] or false,
-	},
-	function(v)
-		SaveSettings("Auto Unlock Galleon", v)
-		if not v then
-			getgenv().__UnlockGalleonFarmingValor = false
-			return
-		end
-		task.spawn(function()
-			local CS = game:GetService("CollectionService")
-			local RS = game:GetService("ReplicatedStorage")
-			local LP = game:GetService("Players").LocalPlayer
-			local Remotes = RS:FindFirstChild("Remotes")
-			local CommF = Remotes and Remotes:FindFirstChild("CommF_")
-			local CrewRF = Remotes and Remotes:FindFirstChild("Crew")
-			local lastCrewTryAt = 0
-			local islandFallbackIdx = 1
-			local treeSpots = {
-				Vector3.new(-16540, 60, -180),
-				Vector3.new(-5080, 320, -3050),
-				Vector3.new(5400, 120, -300),
-			}
-			while Settings["Auto Unlock Galleon"] do
-				local st = GetGalleonUnlockState(true)
+
+	task.spawn(function()
+		while task.wait(5) do
+			if SeaEventTab and StatusGalleonLabel and not Settings["Auto Unlock Galleon"] then
 				pcall(function()
-					StatusGalleonLabel.SetText(string.format(
-						"Galleon (6k HP): Crew [%s] | Valor [%d/300] | Ván [%d/15]",
-						st.inCrew and "Có" or "Chưa",
-						st.valor,
-						st.planks
-					))
+					local st = GetGalleonUnlockState(false)
+					StatusGalleonLabel.SetText(formatStatusLabel(st))
 				end)
-				if not st.inCrew then
-					getgenv().__UnlockGalleonFarmingValor = false
-					if os.clock() - lastCrewTryAt >= 8 then
-						lastCrewTryAt = os.clock()
-						pcall(function()
-							if LP.Team ~= game:GetService("Teams").Pirates and CommF and LP:GetAttribute("InCombat") ~= true then
-								CommF:InvokeServer("SetTeam2", "Pirates")
-								task.wait(0.6)
-							end
-							if CrewRF then
-								local cName = string.sub((LP.Name or "Pirate") .. "Crew", 1, 21)
-								CrewRF:InvokeServer("Create", { Name = cName })
-							end
-						end)
-					end
-					task.wait(1.0)
-				elseif st.planks < 15 then
-					getgenv().__UnlockGalleonFarmingValor = false
+			end
+		end
+	end)
+
+	SettingSeaEventSection.CreateToggle(
+		{
+			Title = "Tự Động Lấy Thuyền Mới (Galleon 6k Máu)",
+			Desc = "Tự tạo Crew -> Làm NV Thợ sửa tàu (Shark) & nâng Full Kỹ Năng -> Phá cây lấy Ván -> Săn Sea Event lấy Valor -> Craft Galleon (Brig)",
+			Default = Settings["Auto Unlock Galleon"] or false,
+		},
+		function(v)
+			SaveSettings("Auto Unlock Galleon", v)
+			if not v then
+				getgenv().__UnlockGalleonFarmingValor = false
+				getgenv().__UnlockGalleonHuntingSharks = false
+				getgenv().__UnlockGalleonAutoRepairShip = false
+				getgenv().__SeaEventKeepAirborne = false
+				getgenv().__SeaBoardingNowSitting = false
+				return
+			end
+			task.spawn(function()
+				local CS = game:GetService("CollectionService")
+				local RS = game:GetService("ReplicatedStorage")
+				local LP = game:GetService("Players").LocalPlayer
+				local Remotes = RS:FindFirstChild("Remotes")
+				local CommF = Remotes and Remotes:FindFirstChild("CommF_")
+				local CrewRF = Remotes and Remotes:FindFirstChild("Crew")
+				local lastCrewTryAt = 0
+				local crewTryCount = 0
+				local lastCrewErr = ""
+				local islandFallbackIdx = 1
+				local ignoredTrees = {}
+				local trackedTree, trackedTreeAt, trackedPlanks = nil, 0, -1
+				local teacherStatus = nil
+				local sharksLeft = 0
+				local nextTeacherPoll = 0
+				local watchedSharks = setmetatable({}, { __mode = "k" })
+				local plankFarmGoal = 0
+				local treeSpots = {
+					Vector3.new(-16540, 60, -180),
+					Vector3.new(-5080, 320, -3050),
+					Vector3.new(5400, 120, -300),
+				}
+				local function farmOneTreeStep(planksNow)
 					local ch = LP.Character
 					local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
 					local bestTree, bestTD = nil, 2500
+					local nowClock = os.clock()
 					if hrp then
 						local seen = {}
 						for _, tagName in ipairs({ "Tree", "Destructible" }) do
 							for _, obj in ipairs(CS:GetTagged(tagName)) do
-								if not seen[obj] and obj:IsA("Model") and obj:GetAttribute("IsBroken") ~= true and obj:GetAttribute("Indestructible") ~= true then
+								if (not ignoredTrees[obj] or nowClock > ignoredTrees[obj])
+									and not seen[obj]
+									and obj:IsA("Model")
+									and obj:GetAttribute("IsBroken") ~= true
+									and obj:GetAttribute("Indestructible") ~= true
+								then
 									seen[obj] = true
 									local kind = obj:GetAttribute("DestructionKind")
 									if kind == nil or kind == "Wood" or kind == "Crate" or kind == "Timber" or CS:HasTag(obj, "Tree") then
@@ -28361,6 +28596,20 @@ SettingSeaEventSection.CreateToggle(
 						end
 					end
 					if bestTree and hrp then
+						if trackedTree ~= bestTree then
+							trackedTree = bestTree
+							trackedTreeAt = nowClock
+							trackedPlanks = planksNow
+						elseif planksNow > trackedPlanks then
+							trackedTreeAt = nowClock
+							trackedPlanks = planksNow
+						elseif nowClock - trackedTreeAt > 7 then
+							ignoredTrees[bestTree] = nowClock + 25
+							trackedTree = nil
+							bestTree = nil
+						end
+					end
+					if bestTree and hrp then
 						local pos = bestTree:GetPivot().Position
 						if bestTD > 18 then
 							toTarget(CFrame.new(pos + Vector3.new(0, 6, 0)), true)
@@ -28370,6 +28619,7 @@ SettingSeaEventSection.CreateToggle(
 								if wName then equiptool(wName) end
 							end)
 							getgenv().AimPos = CFrame.new(pos)
+							UsedualFlock()
 							ClickM1(bestTree, true)
 							if type(AutoAllSkill) == "function" then AutoAllSkill() end
 							task.wait(0.25)
@@ -28382,46 +28632,376 @@ SettingSeaEventSection.CreateToggle(
 					else
 						task.wait(0.5)
 					end
-				elseif st.valor < 300 then
-					getgenv().__UnlockGalleonFarmingValor = true
-					if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
-						pcall(AutoSeabeast)
-					end
-					task.wait(0.15)
-				else
-					getgenv().__UnlockGalleonFarmingValor = false
-					local crafted = TryCraftGalleon(true)
-					if not crafted and CommF then
-						local ch = LP.Character
-						local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
-						local tikiDock = CFrame.new(-16133.8, 20, 434.7)
-						if hrp and (hrp.Position - tikiDock.Position).Magnitude > 120 then
-							toTarget(tikiDock, true)
-							task.wait(0.5)
-						end
-						crafted = TryCraftGalleon(true)
-					end
-					if crafted or st.valor >= 300 then
+				end
+
+				while Settings["Auto Unlock Galleon"] do
+					local st = GetGalleonUnlockState(true)
+					local sw = st.sw or {}
+					if st.unlocked and sw.isMaxed then
+						getgenv().__UnlockGalleonFarmingValor = false
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
 						SaveSettings("Select Boat", "Galleon")
-						if CommF then
-							pcall(function() CommF:InvokeServer("BuyBoat", "Brig") end)
-						end
 						pcall(function()
-							StatusGalleonLabel.SetText("Galleon (6k HP): Đã Craft & Chọn Galleon!")
+							StatusGalleonLabel.SetText("Galleon (6k HP) & Thợ Sửa Tàu: ĐÃ MAX FULL!")
 						end)
 						if type(A) == "table" and A.CreateNoti then
-							A.CreateNoti({ Title = "Galleon (6k HP)", Desc = "Đã craft & chọn thuyền mới Galleon (Brig)!", ShowTime = 6 })
+							A.CreateNoti({ Title = "Galleon & Thợ Sửa Tàu", Desc = "Đã max full Thợ sửa tàu & mở khóa chọn Galleon!", ShowTime = 6 })
 						end
 						SaveSettings("Auto Unlock Galleon", false)
 						break
 					end
-					task.wait(1.0)
+
+					if game.PlaceId ~= getgenv().CheckPlaceId and CommF then
+						getgenv().__UnlockGalleonFarmingValor = false
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
+						pcall(function()
+							StatusGalleonLabel.SetText(formatStatusLabel(st, "Đang qua Sea 3..."))
+							CommF:InvokeServer("TravelZou")
+						end)
+						task.wait(3)
+					elseif not st.inCrew then
+						getgenv().__UnlockGalleonFarmingValor = false
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
+						local piratesTeam = game:GetService("Teams"):FindFirstChild("Pirates")
+						if piratesTeam and LP.Team ~= piratesTeam then
+							pcall(function()
+								local combatTxt = (LP:GetAttribute("InCombat") == true)
+									and "Chuyển phe Hải Tặc (chờ hết InCombat)..."
+									or "Đang chuyển từ Hải Quân -> Hải Tặc..."
+								StatusGalleonLabel.SetText(formatStatusLabel(st, combatTxt))
+							end)
+							if CommF and LP:GetAttribute("InCombat") ~= true then
+								pcall(function() CommF:InvokeServer("SetTeam", "Pirates") end)
+								local swWait = os.clock() + 1.5
+								while LP.Team ~= piratesTeam and os.clock() < swWait do
+									task.wait(0.15)
+								end
+								if LP.Team ~= piratesTeam then
+									pcall(function() CommF:InvokeServer("SetTeam2", "Pirates") end)
+									local swWait2 = os.clock() + 1.5
+									while LP.Team ~= piratesTeam and os.clock() < swWait2 do
+										task.wait(0.15)
+									end
+								end
+							else
+								task.wait(0.6)
+							end
+						elseif not piratesTeam or LP.Team == piratesTeam then
+							pcall(function()
+								StatusGalleonLabel.SetText(formatStatusLabel(st, lastCrewErr ~= "" and ("Lỗi Crew: " .. lastCrewErr) or "Đang tạo Crew (theo Username)..."))
+							end)
+							if os.clock() - lastCrewTryAt >= 3 then
+								lastCrewTryAt = os.clock()
+								crewTryCount = crewTryCount + 1
+								pcall(function()
+									if CrewRF then
+										local baseRaw = tostring(LP.Name or LP.DisplayName or "Pirate"):gsub("[^%w]", "")
+										if #baseRaw < 2 then
+											baseRaw = baseRaw .. "Crew"
+										end
+										local alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+										local function randAlpha(n)
+											local chars = {}
+											for i = 1, n do
+												local idx = ((math.random(1, #alpha) + crewTryCount * 3 + i * 7) % #alpha) + 1
+												chars[i] = string.sub(alpha, idx, idx)
+											end
+											return table.concat(chars)
+										end
+										local cName
+										if crewTryCount >= 4 and lastCrewErr ~= "" and string.find(string.lower(lastCrewErr), "inappropriate", 1, true) then
+											cName = "PirateCrew" .. randAlpha(4)
+										else
+											local tag = "_" .. randAlpha(4)
+											local prefix = string.sub(baseRaw, 1, math.max(2, 21 - #tag))
+											cName = prefix .. tag
+											if #cName < 7 then
+												cName = string.sub(prefix .. "Crew" .. tag, 1, 21)
+											end
+										end
+										local crewWin = LP:FindFirstChild("PlayerGui") and LP.PlayerGui:FindFirstChild("Main") and LP.PlayerGui.Main:FindFirstChild("Crew")
+										local prvImg = crewWin and crewWin:FindFirstChild("Create") and crewWin.Create:FindFirstChild("Preview") and crewWin.Create.Preview:FindFirstChild("Image")
+										local imgStr = prvImg and tostring(prvImg.Image or "") or ""
+										local crewLogo = imgStr:match("&assetId=(%d+)") or imgStr:match("rbxassetid://(%d+)") or "3025004395"
+										local okCr, r1, r2 = pcall(function()
+											return CrewRF:InvokeServer("Create", { Name = cName, Logo = crewLogo })
+										end)
+										if okCr and r1 == false and type(r2) == "string" then
+											lastCrewErr = r2:gsub("^<ERROR:%s*", ""):gsub(">$", ""):gsub("<[^>]+>", "")
+										elseif okCr and r1 then
+											lastCrewErr = ""
+										end
+									end
+								end)
+							end
+							task.wait(0.6)
+						end
+					elseif not sw.owned then
+						local nowC = os.clock()
+						local needPoll = (teacherStatus == nil)
+							or (teacherStatus == "Rewarded")
+							or (teacherStatus == "Open")
+							or (teacherStatus == "Locked" and (sw.seaCleared or 0) >= 50 and nowC >= nextTeacherPoll)
+							or (teacherStatus == "Hunting" and sharksLeft <= 0)
+						if needPoll then
+							getgenv().__UnlockGalleonFarmingValor = false
+							getgenv().__UnlockGalleonHuntingSharks = false
+							getgenv().__UnlockGalleonAutoRepairShip = false
+							pcall(function()
+								StatusGalleonLabel.SetText(formatStatusLabel(st, "Đang tới gặp Thợ Sửa Tàu..."))
+							end)
+							if ensureNearShipwrightTeacher() then
+								local scCtrl = getSubclassController()
+								local tState, tArg = nil, nil
+								if scCtrl and type(scCtrl.VisitTeacher) == "function" then
+									local okV, r1, r2 = pcall(function()
+										return scCtrl:VisitTeacher("Shipwright")
+									end)
+									if okV then tState, tArg = r1, r2 end
+								end
+								if tState == "Offer" then
+									if scCtrl and type(scCtrl.AcceptQuest) == "function" then
+										pcall(function() scCtrl:AcceptQuest("Shipwright") end)
+									end
+									teacherStatus = "Hunting"
+									sharksLeft = tonumber(tArg) or 20
+									nextTeacherPoll = 0
+								elseif tState == "Hunting" then
+									teacherStatus = "Hunting"
+									sharksLeft = math.max(1, tonumber(tArg) or 1)
+									nextTeacherPoll = 0
+								elseif tState == "Rewarded" then
+									teacherStatus = "Rewarded"
+									task.wait(0.4)
+								elseif tState == "Open" then
+									teacherStatus = "Open"
+									if (sw.frags or 0) >= 3000 then
+										if scCtrl and type(scCtrl.Unlock) == "function" then
+											local okU = pcall(function() return scCtrl:Unlock("Shipwright") end)
+											if okU then
+												task.wait(0.4)
+												pcall(function() scCtrl:Equip("Shipwright") end)
+											end
+										end
+									else
+										pcall(function()
+											StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Thiếu Frags (%d/3000) để mở", sw.frags or 0)))
+										end)
+										task.wait(3)
+									end
+								elseif tState == "Locked" then
+									teacherStatus = "Locked"
+									nextTeacherPoll = os.clock() + 30
+								else
+									nextTeacherPoll = os.clock() + 10
+									task.wait(1)
+								end
+							end
+						else
+							-- Track nearby Shark deaths without polling Shipwright Teacher mid-trip
+							local enemiesF = workspace:FindFirstChild("Enemies")
+							local ch = LP.Character
+							local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+							if teacherStatus == "Hunting" and enemiesF then
+								for _, e in ipairs(enemiesF:GetChildren()) do
+									if e.Name == "Shark" and not watchedSharks[e] then
+										local eHrp = e:FindFirstChild("HumanoidRootPart")
+										if eHrp and hrp and (eHrp.Position - hrp.Position).Magnitude < 1000 then
+											watchedSharks[e] = true
+											local counted = false
+											local hum = e:FindFirstChildOfClass("Humanoid")
+											local function markSharkDead()
+												if not counted then
+													counted = true
+													sharksLeft = math.max(0, sharksLeft - 1)
+												end
+											end
+											if hum then
+												if hum.Health <= 0 then
+													markSharkDead()
+												else
+													hum.Died:Connect(markSharkDead)
+												end
+											end
+											e.AncestryChanged:Connect(function(_, newParent)
+												if not newParent and not counted then
+													if not hum or hum.Health <= 0 then
+														markSharkDead()
+													end
+												end
+											end)
+										end
+									end
+								end
+							end
+							getgenv().__UnlockGalleonFarmingValor = true
+							getgenv().__UnlockGalleonHuntingSharks = (teacherStatus == "Hunting")
+							getgenv().__UnlockGalleonAutoRepairShip = false
+							pcall(function()
+								local phaseTxt = (teacherStatus == "Hunting")
+									and string.format("Săn Shark (%d còn lại)", math.max(sharksLeft, 1))
+									or string.format("Săn Sea Event mở khóa (%d/50)", math.min(sw.seaCleared or 0, 50))
+								StatusGalleonLabel.SetText(formatStatusLabel(st, phaseTxt))
+							end)
+							if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
+								pcall(AutoSeabeast)
+							end
+							task.wait(0.15)
+						end
+					elseif not sw.equipped then
+						getgenv().__UnlockGalleonFarmingValor = false
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
+						local scCtrl = getSubclassController()
+						local equippedOk = false
+						if scCtrl and type(scCtrl.Equip) == "function" then
+							local okE, resE = pcall(function() return scCtrl:Equip("Shipwright") end)
+							equippedOk = okE and resE == true
+						end
+						if not equippedOk and ensureNearShipwrightTeacher() and scCtrl then
+							pcall(function()
+								scCtrl:VisitTeacher("Shipwright")
+								scCtrl:Equip("Shipwright")
+							end)
+						end
+						task.wait(0.4)
+					elseif not sw.isMaxed and sw.nextUpgrade then
+						local nxt = sw.nextUpgrade
+						local canBuyNow = (sw.level or 1) >= nxt.reqLevel
+							and (st.valor or 0) >= nxt.valor
+							and (sw.frags or 0) >= nxt.frags
+						if canBuyNow then
+							getgenv().__UnlockGalleonFarmingValor = false
+							getgenv().__UnlockGalleonHuntingSharks = false
+							getgenv().__UnlockGalleonAutoRepairShip = false
+							pcall(function()
+								StatusGalleonLabel.SetText(formatStatusLabel(st, "Nâng cấp " .. tostring(nxt.address:match("[^/]+$"))))
+							end)
+							local scCtrl = getSubclassController()
+							local bought = false
+							if scCtrl and type(scCtrl.SpendPoint) == "function" then
+								local okS, resS = pcall(function()
+									return scCtrl:SpendPoint(nxt.address)
+								end)
+								bought = okS and resS == true
+							end
+							if not bought and ensureNearShipwrightTeacher() and scCtrl then
+								pcall(function()
+									scCtrl:VisitTeacher("Shipwright")
+									scCtrl:SpendPoint(nxt.address)
+								end)
+							end
+							task.wait(0.35)
+						elseif (sw.frags or 0) < nxt.frags then
+							getgenv().__UnlockGalleonFarmingValor = false
+							getgenv().__UnlockGalleonHuntingSharks = false
+							getgenv().__UnlockGalleonAutoRepairShip = false
+							pcall(function()
+								StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Thiếu Frags (%d/%d)", sw.frags or 0, nxt.frags)))
+							end)
+							task.wait(3)
+						else
+							-- Buffer Wooden Planks for ship repairing + Galleon craft
+							if (st.planks or 0) < 8 then
+								plankFarmGoal = 25
+							elseif (st.planks or 0) >= plankFarmGoal then
+								plankFarmGoal = 0
+							end
+							if plankFarmGoal > 0 and (st.planks or 0) < plankFarmGoal then
+								getgenv().__UnlockGalleonFarmingValor = false
+								getgenv().__UnlockGalleonHuntingSharks = false
+								getgenv().__UnlockGalleonAutoRepairShip = false
+								if type(getgenv().StopSailBoat) == "function" then pcall(getgenv().StopSailBoat) end
+								if type(unseatFromBoat) == "function" then pcall(unseatFromBoat) end
+								pcall(function()
+									StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Phá cây lấy Ván (%d/%d)", st.planks or 0, plankFarmGoal)))
+								end)
+								farmOneTreeStep(st.planks or 0)
+							else
+								getgenv().__UnlockGalleonFarmingValor = true
+								getgenv().__UnlockGalleonHuntingSharks = false
+								getgenv().__UnlockGalleonAutoRepairShip = ((sw.level or 1) < 25 and (st.planks or 0) >= 1)
+								pcall(function()
+									local goalTxt = ((sw.level or 1) < nxt.reqLevel)
+										and string.format("Farm Sea & Sửa tàu (Lv.%d/%d)", sw.level or 1, nxt.reqLevel)
+										or string.format("Farm Valor (%d/%d)", st.valor or 0, nxt.valor)
+									StatusGalleonLabel.SetText(formatStatusLabel(st, goalTxt))
+								end)
+								if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
+									pcall(AutoSeabeast)
+								end
+								task.wait(0.15)
+							end
+						end
+					elseif st.planks < 15 then
+						getgenv().__UnlockGalleonFarmingValor = false
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
+						if type(getgenv().StopSailBoat) == "function" then pcall(getgenv().StopSailBoat) end
+						if type(unseatFromBoat) == "function" then pcall(unseatFromBoat) end
+						pcall(function()
+							StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Phá cây lấy Ván (%d/15)", st.planks or 0)))
+						end)
+						farmOneTreeStep(st.planks or 0)
+					elseif st.valor < 300 and not st.canCraft then
+						getgenv().__UnlockGalleonFarmingValor = true
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
+						pcall(function()
+							StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Farm Valor (%d/300)", st.valor or 0)))
+						end)
+						if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
+							pcall(AutoSeabeast)
+						end
+						task.wait(0.15)
+					else
+						getgenv().__UnlockGalleonFarmingValor = false
+						getgenv().__UnlockGalleonHuntingSharks = false
+						getgenv().__UnlockGalleonAutoRepairShip = false
+						if type(getgenv().StopSailBoat) == "function" then pcall(getgenv().StopSailBoat) end
+						if type(unseatFromBoat) == "function" then pcall(unseatFromBoat) end
+						local ch = LP.Character
+						local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+						local hm = workspace:FindFirstChild("NPCs") and workspace.NPCs:FindFirstChild("Harbormaster")
+						local hmPart = hm and (hm:FindFirstChild("HumanoidRootPart") or hm.PrimaryPart or hm:FindFirstChildWhichIsA("BasePart"))
+						local hmCF = hmPart and (hmPart.CFrame * CFrame.new(0, 0, -4)) or CFrame.new(-16110, 12.2, 375)
+						if hrp and (hrp.Position - hmCF.Position).Magnitude > 14 then
+							pcall(function()
+								StatusGalleonLabel.SetText(formatStatusLabel(st, "Tới Harbormaster để Craft..."))
+							end)
+							toTarget(hmCF, true)
+							task.wait(0.25)
+						else
+							local crafted = TryCraftGalleon(true)
+							if crafted then
+								SaveSettings("Select Boat", "Galleon")
+								pcall(function()
+									StatusGalleonLabel.SetText("Galleon (6k HP) & Thợ Sửa Tàu: ĐÃ MAX FULL!")
+								end)
+								if type(A) == "table" and A.CreateNoti then
+									A.CreateNoti({ Title = "Galleon (6k HP)", Desc = "Đã craft & chọn thuyền mới Galleon (Brig)!", ShowTime = 6 })
+								end
+								SaveSettings("Auto Unlock Galleon", false)
+								break
+							else
+								pcall(function()
+									StatusGalleonLabel.SetText(formatStatusLabel(st, "Chờ Craft Galleon tại Harbormaster..."))
+								end)
+								task.wait(1.5)
+							end
+						end
+					end
 				end
-			end
-			getgenv().__UnlockGalleonFarmingValor = false
-		end)
-	end
-)
+				getgenv().__UnlockGalleonFarmingValor = false
+				getgenv().__UnlockGalleonHuntingSharks = false
+				getgenv().__UnlockGalleonAutoRepairShip = false
+			end)
+		end
+	)
+end
 SettingSeaEventSection.CreateDropdown(
 	{
 		Title = "Select Weapons Use Skill",
@@ -29527,7 +30107,7 @@ function SpinBoat()
 			task.wait()
 		until tick() - H >= 3
 			or not getgenv().PathSpinBoat
-			or not Settings["Auto Sea Event"]
+			or (not Settings["Auto Sea Event"] and not getgenv().__UnlockGalleonFarmingValor)
 			or not C
 			or C.PlaybackState == Enum.PlaybackState.Completed
 		if NumberSpinBoat >= 6 then
@@ -29819,7 +30399,7 @@ function ResetCharacterForBoatDealer(dealerCF, skipCombatGuard)
 	if not (lsp and (lsp.Value == "Tiki" or lsp.Value == "Tiki2")) then
 		return false
 	end
-	if Settings["Auto Sea Event"] and not skipCombatGuard and type(DetectSeaEvents) == "function" and DetectSeaEvents() then
+	if (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and not skipCombatGuard and type(DetectSeaEvents) == "function" and DetectSeaEvents() then
 		return false
 	end
 	if type(getgenv().StopSailBoat) == "function" then
@@ -29845,6 +30425,36 @@ function ResetCharacterForBoatDealer(dealerCF, skipCombatGuard)
 	return true
 end
 getgenv().ResetCharacterForBoatDealer = ResetCharacterForBoatDealer
+
+local function BuyBoatWithFallback(boatToBuy)
+	local CommF = game:GetService("ReplicatedStorage").Remotes.CommF_
+	local resBuy = select(2, pcall(function()
+		return CommF:InvokeServer("BuyBoat", boatToBuy)
+	end))
+	if boatToBuy == "Brig" and resBuy == 4 and type(getgenv().TryCraftGalleon) == "function" then
+		if getgenv().TryCraftGalleon(true) then
+			resBuy = select(2, pcall(function()
+				return CommF:InvokeServer("BuyBoat", "Brig")
+			end))
+		end
+	end
+	if resBuy ~= 1 and (resBuy == 4 or resBuy == 3 or resBuy == 0 or resBuy == nil) then
+		local teamName = t and t.Team and t.Team.Name or ""
+		local prefix = (teamName == "Marines") and "Marine" or "Pirate"
+		for _, fb in ipairs({ prefix .. "Brigade", prefix .. "Sloop", "Dinghy" }) do
+			if fb ~= boatToBuy then
+				local okF, rF = pcall(function()
+					return CommF:InvokeServer("BuyBoat", fb)
+				end)
+				if okF and (rF == 1 or rF == 2) then
+					resBuy = rF
+					break
+				end
+			end
+		end
+	end
+	return resBuy
+end
 
 function AcquireOrRebuyBoat(oldBoat, customBoatName)
 	local chNow = t and t.Character
@@ -29889,16 +30499,7 @@ function AcquireOrRebuyBoat(oldBoat, customBoatName)
 		task.wait(0.05)
 		return nil
 	end
-	local resBuy = select(2, pcall(function()
-		return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", boatToBuy)
-	end))
-	if boatToBuy == "Brig" and resBuy == 4 and type(getgenv().TryCraftGalleon) == "function" then
-		if getgenv().TryCraftGalleon(true) then
-			pcall(function()
-				return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", "Brig")
-			end)
-		end
-	end
+	BuyBoatWithFallback(boatToBuy)
 	getgenv().__LastBuyBoatTick = os.clock()
 	local newBoat = nil
 	local spawnDeadline = os.clock() + 2.5
@@ -29927,6 +30528,10 @@ function ResolveSelectedBoatName()
 		return nil
 	end
 	if bName == "Galleon" or bName == "Brig" then
+		if getgenv().__UnlockGalleonFarmingValor and not getgenv().__CachedGalleonUnlocked then
+			local teamName = t and t.Team and t.Team.Name or ""
+			return (teamName == "Marines") and "MarineBrigade" or "PirateBrigade"
+		end
 		return "Brig"
 	end
 	if bName == "Seleigh" then
@@ -30020,8 +30625,13 @@ function ShouldRepairShip(boat)
 	end
 	if boat and boat.Parent then
 		local humVal = boat:FindFirstChild("Humanoid")
-		local cur = humVal and humVal:IsA("ValueBase") and tonumber(humVal.Value)
-		local maxHp = tonumber(boat:GetAttribute("MaxHealth")) or (humVal and tonumber(humVal:GetAttribute("MaxHealth")))
+		local hpVal = boat:FindFirstChild("Health")
+		local cur = tonumber(boat:GetAttribute("Health"))
+			or (humVal and humVal:IsA("ValueBase") and tonumber(humVal.Value))
+			or (hpVal and hpVal:IsA("ValueBase") and tonumber(hpVal.Value))
+		local maxHp = tonumber(boat:GetAttribute("MaxHealth"))
+			or (humVal and tonumber(humVal:GetAttribute("MaxHealth")))
+			or (hpVal and tonumber(hpVal:GetAttribute("MaxHealth")))
 		if cur and maxHp and maxHp > 0 then
 			return cur < maxHp
 		end
@@ -30235,6 +30845,7 @@ local function sitOnBoatSeat(boat)
 	local function finishBoard(res)
 		getgenv().__BoardingNoclip = false
 		getgenv().__BoardingBoat = false
+		getgenv().__SeaBoardingNowSitting = false
 		pcall(function()
 			if hum and hum.Parent then
 				hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
@@ -30243,15 +30854,19 @@ local function sitOnBoatSeat(boat)
 		return res
 	end
 
-	-- Bay noclip xuyen lan can/cot buom thang toi phia tren ghe lai
+	-- Bay noclip xuyen lan can/cot buom thang toi phia tren ghe lai (khong bao gio dich chuyen tuc thi khi o xa)
 	local targetSit = helmSitCFrame()
 	local flatToSeat = Vector3.new(hrp.Position.X - targetSit.Position.X, 0, hrp.Position.Z - targetSit.Position.Z).Magnitude
 	local distToSeat = (hrp.Position - targetSit.Position).Magnitude
 	if distToSeat > 11 or flatToSeat > 8 then
-		local flyDeadline = os.clock() + 2.5
+		local flyTimeout = math.clamp(distToSeat / 160 + 4, 6, 35)
+		local flyDeadline = os.clock() + flyTimeout
 		while os.clock() < flyDeadline and seat.Parent and boat.Parent and hum.Health > 0 do
 			if isPlayerDrivingBoatHelm(boat) then
 				return finishBoard(true)
+			end
+			if IsBoatTooFar(boat, hrp.Position) then
+				return finishBoard(false)
 			end
 			targetSit = helmSitCFrame()
 			local hoverPos = targetSit.Position + seat.AssemblyLinearVelocity * 0.08 + Vector3.new(0, 6, 0)
@@ -30260,12 +30875,33 @@ local function sitOnBoatSeat(boat)
 			if flatToSeat <= 7 and dy <= 8 then
 				break
 			end
-			toTarget(CFrame.new(hoverPos))
+			toTarget(CFrame.new(hoverPos), true)
 			task.wait(0.03)
 		end
 	end
 
-	-- Xoa FloatForce / BodyMover + tat Jump de ServerSeat khong tu dung day & khong nhay nhay tren thuyen
+	-- Chi cho phep ngoi vao ghe khi da bay den gan thuyen (< 22 studs); tuyet doi khong teleport xa
+	targetSit = helmSitCFrame()
+	if not seat.Parent or not boat.Parent or hum.Health <= 0 or (hrp.Position - targetSit.Position).Magnitude > 22 then
+		return finishBoard(false)
+	end
+
+	-- Cho het cooldown 3.15s cua ServerSeat ngay tren ghe lai (giu FloatForce khong bi roi khi cho ngoi)
+	local sinceUnseat = os.clock() - (getgenv().__LastBoatUnseatAt or 0)
+	if boat:GetAttribute("ServerSim") and sinceUnseat < 3.15 then
+		local cdEnd = os.clock() + (3.15 - sinceUnseat)
+		while os.clock() < cdEnd and seat.Parent and boat.Parent and hum.Health > 0 do
+			targetSit = helmSitCFrame()
+			hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+			hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+			hrp.CFrame = targetSit * CFrame.new(0, 4, 0)
+			hum.Jump = false
+			task.wait(0.03)
+		end
+	end
+
+	-- Chi tat FloatForce + NoClip ngay truoc luc ngoi xuong ghe lai
+	getgenv().__SeaBoardingNowSitting = true
 	pcall(function()
 		if TweenManager then TweenManager.CancelCurrent() end
 	end)
@@ -30281,20 +30917,6 @@ local function sitOnBoatSeat(boat)
 		hum.Jump = false
 		hum:ChangeState(Enum.HumanoidStateType.Running)
 	end)
-
-	-- Cho het cooldown 3.15s cua ServerSeat ngay tren ghe lai (khong roi tu do gay nhay/vang)
-	local sinceUnseat = os.clock() - (getgenv().__LastBoatUnseatAt or 0)
-	if boat:GetAttribute("ServerSim") and sinceUnseat < 3.15 then
-		local cdEnd = os.clock() + (3.15 - sinceUnseat)
-		while os.clock() < cdEnd and seat.Parent and boat.Parent and hum.Health > 0 do
-			targetSit = helmSitCFrame()
-			hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-			hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-			hrp.CFrame = targetSit * CFrame.new(0, 4, 0)
-			hum.Jump = false
-			task.wait(0.03)
-		end
-	end
 
 	if not seat.Parent or not boat.Parent or hum.Health <= 0 then
 		return finishBoard(false)
@@ -30433,16 +31055,7 @@ function BuyBoatAndTeleBoat(P)
 				task.wait(0.05)
 				return
 			end
-			local resBuy = select(2, pcall(function()
-				return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", boatToBuy)
-			end))
-			if boatToBuy == "Brig" and resBuy == 4 and type(getgenv().TryCraftGalleon) == "function" then
-				if getgenv().TryCraftGalleon(true) then
-					pcall(function()
-						return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("BuyBoat", "Brig")
-					end)
-				end
-			end
+			BuyBoatWithFallback(boatToBuy)
 			getgenv().__LastBuyBoatTick = os.clock()
 			local newBoat = nil
 			local spawnDeadline = os.clock() + 2.5
@@ -30483,28 +31096,44 @@ function BuyBoatAndTeleBoat(P)
 		task.spawn(function()
 			NoclipBoat(Y)
 		end)
-		if Settings["Auto Repair Ur Ship"] and ShouldRepairShip(Y) then
+		if (Settings["Auto Repair Ur Ship"] or getgenv().__UnlockGalleonAutoRepairShip) and ShouldRepairShip(Y) then
 			y()
 			unseatFromBoat()
 			local repairPart = Y.PrimaryPart or Y:FindFirstChild("VehicleSeat", true) or Y:FindFirstChildWhichIsA("BasePart")
 			if repairPart then
-				if t:DistanceFromCharacter(repairPart.Position) < 20 then
+				if t:DistanceFromCharacter(repairPart.Position) < 25 then
 					if not isPlayerSeatedInBoat() then
-						if t.Character and t.Character:FindFirstChild("_RepairHammer") then
-							if t.Character._RepairHammer:FindFirstChild("M1UP") then
-								t.Character._RepairHammer.M1UP:Destroy()
-							elseif not t.Character._RepairHammer:GetAttribute("Repairing") then
-								t.Character._RepairHammer.M1Down:FireServer("Default")
-								task.wait(0.5)
+						toTarget(repairPart.CFrame * CFrame.new(0, 6, 0), true)
+						local hammer = t.Character and t.Character:FindFirstChild("_RepairHammer")
+						if hammer then
+							if not hammer:GetAttribute("Repairing") then
+								pcall(function() hammer.M1Down:FireServer("Default") end)
+								local rSpd = tonumber(hammer:GetAttribute("RepairSpeed")) or 1.2
+								task.wait(math.clamp(rSpd + 0.15, 0.6, 2.5))
+								if hammer.Parent and hammer:FindFirstChild("M1UP") then
+									pcall(function() hammer.M1UP:FireServer() end)
+								end
+								task.wait(0.2)
+							else
+								task.wait(0.35)
 							end
 						else
-							game:GetService("ReplicatedStorage").Remotes.SubclassNetwork.UseSubclass
-								:InvokeServer(unpack({ [1] = { Action = "RequestHammer" } }))
-							task.wait(3)
+							pcall(function()
+								local RS = game:GetService("ReplicatedStorage")
+								local scMod = RS:FindFirstChild("Controllers") and RS.Controllers:FindFirstChild("SubclassController")
+								if scMod then
+									require(scMod):UseSubclass({ Action = "RequestHammer" })
+								else
+									local net = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Net")
+									local rfAct = net and net:FindFirstChild("RF/SubclassAction")
+									if rfAct then rfAct:InvokeServer("RequestHammer") end
+								end
+							end)
+							task.wait(1.0)
 						end
 					end
 				else
-					toTarget(repairPart.CFrame * CFrame.new(0, 15, 0))
+					toTarget(repairPart.CFrame * CFrame.new(0, 8, 0), true)
 				end
 			end
 			return
@@ -30538,15 +31167,18 @@ function BuyBoatAndTeleBoat(P)
 		local navCF = BoatHeadingCFrame(Y, departPos)
 		if Settings["Tween Until Have Sea Event"] then
 			if sitOnBoatSeat(Y) then
+				getgenv().__SeaEventKeepAirborne = false
 				l(Y, navCF, tonumber(Settings["Value Speed Tween Boat"]) or 350)
 			end
 		else
 			if (curBoatPos - departPos).Magnitude > 200 or (departArrive and departArrive <= 45) then
 				if sitOnBoatSeat(Y) then
+					getgenv().__SeaEventKeepAirborne = false
 					l(Y, navCF, tonumber(Settings["Value Speed Tween Boat"]) or 350)
 				end
 			elseif not P then
 				if sitOnBoatSeat(Y) and isPlayerSeatedInBoat() then
+					getgenv().__SeaEventKeepAirborne = false
 					l(Y, navCF, tonumber(Settings["Value Speed Tween Boat"]) or 350)
 				end
 			end
@@ -30669,6 +31301,12 @@ function DetectSeaEvents(b)
 		local flatD = Vector3.new(hrp.Position.X - pos.X, 0, hrp.Position.Z - pos.Z).Magnitude
 		return flatD < maxD
 	end
+	if getgenv().__UnlockGalleonHuntingSharks then
+		local sh = CheckNameBoss("Shark")
+		if sh and sh:FindFirstChild("HumanoidRootPart") and withinSeaRange(sh.HumanoidRootPart.Position, 3500) then
+			return sh
+		end
+	end
 	if b or l.SeaBeast then
 		local bestSB, bestSBDist = nil, math.huge
 		for _, folderName in ipairs({ "SeaBeasts", "Enemies" }) do
@@ -30754,7 +31392,7 @@ function DetectSeaEvents(b)
 			return X
 		end
 	end
-	if not b and l["Sea Dungeon"] then
+	if not b and l["Sea Dungeon"] and not (getgenv().__UnlockGalleonFarmingValor and not Settings["Auto Sea Event"]) then
 		local CS = game:GetService("CollectionService")
 		local completedGates = getgenv().__CompletedCaveGates
 		local bestGate, bestGD = nil, 4500
@@ -31183,6 +31821,7 @@ end
 function AutoSeabeast()
 	if not StackFarmOther
 		and not getgenv().__SeaEventOwnsPriority
+		and not getgenv().__UnlockGalleonFarmingValor
 		and not (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent)
 		and not DetectSeaEvents()
 	then
@@ -31192,6 +31831,7 @@ function AutoSeabeast()
 	local islandBusy, busyKind = getActiveSeaIslandMission()
 	local fightingNow = getgenv().__FightingSeaEventTarget and isSeaEventAlive(getgenv().__FightingSeaEventTarget)
 	if islandBusy and (busyKind == "Sea Dungeon" or not fightingNow) then
+		getgenv().__SeaEventKeepAirborne = false
 		y()
 		unseatFromBoat()
 		task.wait(0.25)
@@ -31204,7 +31844,7 @@ function AutoSeabeast()
 			break
 		end
 	end
-	if not b then
+	if not b and not getgenv().__UnlockGalleonFarmingValor then
 		WarnOnce("NoSeaEvent", "Chua chon su kien nao o Sea Event > Select Sea Events.")
 		return
 	end
@@ -31231,6 +31871,7 @@ function AutoSeabeast()
 		getgenv().PathSpinBoat = false
 		BuyBoatAndTeleBoat()
 	else
+		getgenv().__SeaEventKeepAirborne = true
 		y()
 		-- Khi gap su kien bien khop Select Sea Events: xuong thuyen truoc khi danh/lam nhiem vu
 		unseatFromBoat()
@@ -31420,6 +32061,9 @@ function AutoSeabeast()
 				local wantGunM1 = Settings["Use Gun For Sea Event"] == true
 				local wantFruitM1 = Settings["Use Click M1 Fruit For Sea Event"] == true
 				local wantNormalM1 = Settings["Use Normal Attack For Sea Event"] == true
+				if getgenv().__UnlockGalleonFarmingValor and not (wantDragonstorm or wantSkullGuitar or wantGunM1 or wantNormalM1 or wantFruitM1) then
+					wantNormalM1 = true
+				end
 				local distToTarget = t:DistanceFromCharacter(targetPart.Position)
 				local canSkill = hasSkillCategoryEnabled() and distToTarget < 400
 
@@ -31579,6 +32223,8 @@ FarmingSeaEventSection.CreateToggle(
 			end)
 		else
 			y()
+			getgenv().__SeaEventKeepAirborne = false
+			getgenv().__SeaBoardingNowSitting = false
 			getgenv().__FightingSeaEventTarget = nil
 			getgenv().SeaGunHold = nil
 			getgenv().PosDodgeskill = 0
@@ -40851,7 +41497,11 @@ if not getgenv().__BananaIsMobile or Settings["Auto Aimbot"] or Settings["Auto A
 end
 x = game:GetService("RunService")
 
-if not getgenv().__NOCLIP_STEPPED then
+if getgenv().__NOCLIP_STEPPED then
+	pcall(function() getgenv().__NOCLIP_STEPPED:Disconnect() end)
+	getgenv().__NOCLIP_STEPPED = nil
+end
+do
 	getgenv().__NOCLIP_STEPPED = x.Stepped:Connect(function()
 		local char = t.Character
 		if not char then
@@ -40892,13 +41542,17 @@ do
 	SharedGachaUtil = safeRequire(function() return RS.Modules.Gacha.SharedGachaUtil end)
 	TextUtil = safeRequire(function() return RS.Modules.Util.TextUtil end)
 end
-if not getgenv().BananaCatMainLoop then
+if getgenv().__BananaCatMainLoopConn then
+	pcall(function() getgenv().__BananaCatMainLoopConn:Disconnect() end)
+	getgenv().__BananaCatMainLoopConn = nil
+end
+do
 	getgenv().BananaCatMainLoop = true
 	lastHopTick = tick()
 	lastFruitTick = tick()
 	local lastSimTick = 0
 	local canSimRadius = (type(sethiddenproperty) == "function")
-	x.RenderStepped:Connect(function()
+	getgenv().__BananaCatMainLoopConn = x.RenderStepped:Connect(function()
 		if getgenv().__BF_TELEPORTING then
 			return
 		end
@@ -40933,7 +41587,8 @@ if not getgenv().BananaCatMainLoop then
 			end
 			local T = t and t.Character and t.Character:FindFirstChild("HumanoidRootPart")
 			local secretOn = IsSecretQuestOn()
-			if T and secretOn and not T:FindFirstChild("FloatForce") then
+			local seaFlyHold = getgenv().IsSeaEventAirborne and getgenv().IsSeaEventAirborne()
+			if T and (secretOn or seaFlyHold) and not T:FindFirstChild("FloatForce") then
 				local ff = Instance.new("BodyVelocity")
 				ff.Name = "FloatForce"
 				ff.Velocity = Vector3.new(0, 0, 0)
@@ -40942,7 +41597,7 @@ if not getgenv().BananaCatMainLoop then
 				ff.Parent = T
 			end
 			if T and (T:FindFirstChild("FloatForce")) and not TweenManager.currentTween then
-				if not secretOn and (not ToggleNoclip() or tick() - k.LastCall > 2) then
+				if not secretOn and not seaFlyHold and (not ToggleNoclip() or tick() - k.LastCall > 2) then
 					TweenManager.CancelCurrent()
 				end
 			end
@@ -40952,7 +41607,7 @@ if not getgenv().BananaCatMainLoop then
 				local humNC = t.Character:FindFirstChildOfClass("Humanoid")
 				if humNC and (humNC.Sit or humNC.SeatPart ~= nil) then
 					nearOwnBoat = true
-				elseif (Settings["Auto Sea Event"] or Settings["Auto Find Mirage"]) and type(checkboat) == "function" then
+				elseif (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor or Settings["Auto Find Mirage"]) and type(checkboat) == "function" then
 					local okB, bObj = pcall(checkboat)
 					local vsB = okB and bObj and (bObj:FindFirstChild("VehicleSeat", true) or bObj.PrimaryPart)
 					if vsB and (T.Position - vsB.Position).Magnitude <= 240 then
@@ -41090,43 +41745,3 @@ if not getgenv().BananaCatMainLoop then
 										if (t.Character.HumanoidRootPart.Position - castleCF.Position).Magnitude <= 120 then
 											break
 										end
-										toTarget(castleCF)
-										task.wait(0.2)
-									end
-								end
-							end
-							getgenv().__AwakenDoneForThisRaid = true
-							getgenv().__AutoAwakeningBusy = false
-							getgenv().__AwakenStartAt = nil
-						end)
-					else
-						getgenv().__AutoAwakeningBusy = false
-						getgenv().__AwakenStartAt = nil
-					end
-				end
-				if Settings["Auto Buy Legendary Sword"] then
-					L.Remotes.CommF_:InvokeServer("LegendarySwordDealer", "2")
-					if Settings["Hop Server [ Haki color or Legendary Sword]"] and CheckSwordLegendary then
-						local b = CheckSwordLegendary()
-						if b then
-							SpecialHop(b)
-						else
-							A.CreateNoti({ Title = "Banana Cat Hub", Desc = "Full Sword Legendary", ShowTime = 5 })
-						end
-					end
-				end
-				if Settings["Auto Buy Haki Color"] then
-					L.Remotes.CommF_:InvokeServer("ColorsDealer", "2")
-					if Settings["Hop Server [ Haki color or Legendary Sword]"] then
-						HopServer()
-					end
-				end
-			end)
-			if T then
-				print(T)
-			end
-		end
-	end)
-end
-getgenv().__BF_LOADED = game.JobId
-getgenv().__BananaStartingJob = nil
