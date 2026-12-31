@@ -1307,6 +1307,7 @@ getgenv().TopiTranslator = (function()
 		["Setting Farm"] = "Cài Đặt Farm",
 		["Hold and Select Skill"] = "Giữ & Chọn Chiêu",
 		["Status And Server"] = "Trạng Thái & SV",
+		["Task Priority"] = "Ưu Tiên Farm",
 		["LocalPlayer"] = "Nhân Vật",
 		["Shop"] = "Cửa Hàng",
 		["PVP"] = "PVP",
@@ -1724,6 +1725,7 @@ getgenv().TopiTranslator = (function()
 		["Giữ & Chọn Chiêu"] = "Skills",
 		["Kỹ Năng"] = "Skills",
 		["Trạng Thái & SV"] = "Status & Server",
+		["Ưu Tiên Farm"] = "Task Priority",
 		["Nhân Vật"] = "Character",
 		["Cửa Hàng"] = "Shop",
 		["Cài Đặt"] = "Settings",
@@ -1918,22 +1920,6 @@ getgenv().TopiTranslator = (function()
 		if exact[text] then
 			return exact[text]
 		end
-		-- Composite dropdown header "Prefix: Value"
-		local pfx, val = text:match("^([^:]+):%s*(.+)$")
-		if pfx and val then
-			local tPfx = exact[pfx]
-			local tVal = exact[val]
-			if tPfx or tVal then
-				return (tPfx or pfx) .. ": " .. (tVal or val)
-			end
-		end
-		-- Composite breadcrumb "Tab  >  Section"
-		local b1, b2 = text:match("^(.+)  >  (.+)$")
-		if b1 and b2 then
-			local tb1 = exact[b1] or exact[(__BananaText and __BananaText.upper or string.upper)(b1)] or b1
-			local tb2 = exact[b2] or exact[(__BananaText and __BananaText.upper or string.upper)(b2)] or b2
-			return tb1 .. "  >  " .. tb2
-		end
 		for _, p in ipairs(luaPats) do
 			local res = text:gsub(p.pat, p.to)
 			if res ~= text then
@@ -1948,6 +1934,24 @@ getgenv().TopiTranslator = (function()
 					i = i + 1
 					return caps[i] or ""
 				end))
+			end
+		end
+		-- Composite dropdown header / label "Prefix: Value"
+		local pfx, val = text:match("^([^:]+):%s*(.+)$")
+		if pfx and val then
+			local tPfx = exact[pfx]
+			local tVal = exact[val]
+			if tPfx or tVal then
+				return (tPfx or pfx) .. ": " .. (tVal or val)
+			end
+		end
+		-- Composite breadcrumb "Tab  >  Section"
+		local b1, b2 = text:match("^(.+)  >  (.+)$")
+		if b1 and b2 then
+			local tb1 = exact[b1] or exact[(__BananaText and __BananaText.upper or string.upper)(b1)] or b1
+			local tb2 = exact[b2] or exact[(__BananaText and __BananaText.upper or string.upper)(b2)] or b2
+			if tb1 ~= b1 or tb2 ~= b2 then
+				return tb1 .. "  >  " .. tb2
 			end
 		end
 	end
@@ -2251,20 +2255,20 @@ local A = (function()
 	local LIB = { Options = {} }
 
 	local THEME = {
-		BG = Color3.fromRGB(24, 26, 34),
-		Header = Color3.fromRGB(32, 35, 46),
-		Card = Color3.fromRGB(40, 44, 57),
-		Row = Color3.fromRGB(50, 55, 70),
-		RowHover = Color3.fromRGB(62, 68, 86),
-		Stroke = Color3.fromRGB(92, 102, 128),
-		Accent = Color3.fromRGB(56, 189, 248),
-		AccentSoft = Color3.fromRGB(26, 68, 98),
+		BG = Color3.fromRGB(13, 17, 24),
+		Header = Color3.fromRGB(17, 22, 31),
+		Card = Color3.fromRGB(22, 28, 39),
+		Row = Color3.fromRGB(30, 38, 52),
+		RowHover = Color3.fromRGB(39, 49, 67),
+		Stroke = Color3.fromRGB(52, 65, 88),
+		Accent = Color3.fromRGB(88, 166, 255),
+		AccentSoft = Color3.fromRGB(24, 52, 86),
 		Green = Color3.fromRGB(52, 211, 153),
 		Gold = Color3.fromRGB(251, 191, 36),
 		Violet = Color3.fromRGB(192, 132, 252),
-		Text = Color3.fromRGB(255, 255, 255),
-		SubText = Color3.fromRGB(214, 224, 240),
-		Muted = Color3.fromRGB(168, 182, 206),
+		Text = Color3.fromRGB(240, 246, 252),
+		SubText = Color3.fromRGB(184, 200, 222),
+		Muted = Color3.fromRGB(138, 156, 184),
 		Danger = Color3.fromRGB(251, 113, 133),
 		FontTitle = Enum.Font.MontserratBold,
 		FontBold = Enum.Font.Ubuntu,
@@ -2298,20 +2302,21 @@ local A = (function()
 	local TAB_META = {
 		["LocalPlayer"] = { label = "Nhân Vật", order = 1 },
 		["Status And Server"] = { label = "Trạng Thái & SV", order = 2 },
-		["Farming"] = { label = "Farm Chính", order = 3 },
-		["Stack Farming"] = { label = "Farm Kết Hợp", order = 4 },
-		["Farm Khác"] = { label = "Farm Khác", order = 5 },
-		["Sea Event"] = { label = "Sự Kiện Biển", order = 6 },
-		["Fruit and Raid, Dungeon"] = { label = "Trái & Raid", order = 7 },
-		["Get and Upgrade Items"] = { label = "Vật Phẩm", order = 8 },
-		["Upgrade Race"] = { label = "Nâng Cấp Tộc", order = 9 },
-		["Volcano Event"] = { label = "Sự Kiện Núi Lửa", order = 10 },
-		["Setting Farm"] = { label = "Cài Đặt Farm", order = 11 },
-		["Hold and Select Skill"] = { label = "Giữ & Chọn Chiêu", order = 12 },
-		["Shop"] = { label = "Cửa Hàng", order = 13 },
-		["PVP"] = { label = "PVP", order = 14 },
-		["ESP"] = { label = "ESP", order = 15 },
-		["Setting"] = { label = "Cài Đặt", order = 16 },
+		["Task Priority"] = { label = "Ưu Tiên Farm", order = 3 },
+		["Farming"] = { label = "Farm Chính", order = 4 },
+		["Stack Farming"] = { label = "Farm Kết Hợp", order = 5 },
+		["Farm Khác"] = { label = "Farm Khác", order = 6 },
+		["Sea Event"] = { label = "Sự Kiện Biển", order = 7 },
+		["Fruit and Raid, Dungeon"] = { label = "Trái & Raid", order = 8 },
+		["Get and Upgrade Items"] = { label = "Vật Phẩm", order = 9 },
+		["Upgrade Race"] = { label = "Nâng Cấp Tộc", order = 10 },
+		["Volcano Event"] = { label = "Sự Kiện Núi Lửa", order = 11 },
+		["Setting Farm"] = { label = "Cài Đặt Farm", order = 12 },
+		["Hold and Select Skill"] = { label = "Giữ & Chọn Chiêu", order = 13 },
+		["Shop"] = { label = "Cửa Hàng", order = 14 },
+		["PVP"] = { label = "PVP", order = 15 },
+		["ESP"] = { label = "ESP", order = 16 },
+		["Setting"] = { label = "Cài Đặt", order = 17 },
 	}
 
 	local function getGuiParent()
@@ -2373,14 +2378,14 @@ local A = (function()
 		local maxHvp = math.max(220, vp.Y - 28)
 		local isCompact = vp.X <= 860 or vp.Y <= 520
 		if isCompact then
-			local w = math.clamp(math.floor(vp.X * 0.90), math.min(310, maxW), math.min(610, maxW))
-			local maxH = math.clamp(math.floor(vp.Y * 0.80), math.min(240, maxHvp), math.min(440, maxHvp))
-			local minH = math.min(240, maxH)
+			local w = math.clamp(math.floor(vp.X * 0.92), math.min(320, maxW), math.min(720, maxW))
+			local maxH = math.clamp(math.floor(vp.Y * 0.84), math.min(260, maxHvp), math.min(500, maxHvp))
+			local minH = math.min(260, maxH)
 			return w, minH, maxH, true, vp
 		end
-		local w = math.clamp(math.floor(vp.X * 0.48), math.min(540, maxW), math.min(760, maxW))
-		local maxH = math.clamp(math.floor(vp.Y * 0.65), math.min(360, maxHvp), math.min(560, maxHvp))
-		local minH = math.min(320, maxH)
+		local w = math.clamp(math.floor(vp.X * 0.56), math.min(700, maxW), math.min(920, maxW))
+		local maxH = math.clamp(math.floor(vp.Y * 0.72), math.min(400, maxHvp), math.min(620, maxHvp))
+		local minH = math.min(340, maxH)
 		return w, minH, maxH, false, vp
 	end
 
@@ -2789,12 +2794,12 @@ local A = (function()
 		local titleLbl = mk("TextLabel", {
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, 16, 0.5, 0),
-			Size = UDim2.new(0, 0, 0, 24),
+			Size = UDim2.new(0, 0, 0, 26),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundTransparency = 1,
 			Font = THEME.FontTitle,
 			Text = "Apple Dog Hub",
-			TextSize = 16,
+			TextSize = 18,
 			TextColor3 = THEME.Text,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 2,
@@ -3515,12 +3520,12 @@ local A = (function()
 
 			local tabBtn = mk("TextButton", {
 				Name = "Tab_" .. rawName,
-				Size = UDim2.new(0, 0, 0, 28),
+				Size = UDim2.new(0, 0, 0, 30),
 				AutomaticSize = Enum.AutomaticSize.X,
 				BackgroundColor3 = THEME.Row,
 				Font = THEME.FontSemi,
 				Text = displayLabel,
-				TextSize = 12,
+				TextSize = 13,
 				TextColor3 = THEME.SubText,
 				AutoButtonColor = false,
 				LayoutOrder = tabOrder,
@@ -3540,15 +3545,70 @@ local A = (function()
 				Visible = false,
 			}, bodyHolder)
 			mk("UIPadding", {
-				PaddingLeft = UDim.new(0, 10),
-				PaddingRight = UDim.new(0, 12),
-				PaddingTop = UDim.new(0, 8),
-				PaddingBottom = UDim.new(0, 14),
+				PaddingLeft = UDim.new(0, 12),
+				PaddingRight = UDim.new(0, 14),
+				PaddingTop = UDim.new(0, 10),
+				PaddingBottom = UDim.new(0, 16),
 			}, pageScroll)
-			local pageLayout = mk("UIListLayout", {
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 10),
+			local twoCol = mk("Frame", {
+				Name = "TwoColWrap",
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
 			}, pageScroll)
+			local colL = mk("Frame", {
+				Name = "ColLeft",
+				Position = UDim2.new(0, 0, 0, 0),
+				Size = UDim2.new(0.5, -5, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+			}, twoCol)
+			local colR = mk("Frame", {
+				Name = "ColRight",
+				Position = UDim2.new(0.5, 5, 0, 0),
+				Size = UDim2.new(0.5, -5, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+			}, twoCol)
+			local layL = mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, colL)
+			local layR = mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, colR)
+			local singleMode = false
+			local sectionFrames = {}
+			local function syncPageColumns()
+				local aw = pageScroll.AbsoluteWindowSize.X
+				local wantSingle = (aw > 0 and aw < 560) or (#sectionFrames <= 1)
+				if wantSingle then
+					singleMode = true
+					colL.Size = UDim2.new(1, 0, 0, 0)
+					colL.Position = UDim2.new(0, 0, 0, 0)
+					colR.Visible = false
+					for i, sf in ipairs(sectionFrames) do
+						sf.Parent = colL
+						sf.LayoutOrder = i
+					end
+				else
+					singleMode = false
+					colL.Size = UDim2.new(0.5, -5, 0, 0)
+					colL.Position = UDim2.new(0, 0, 0, 0)
+					colR.Size = UDim2.new(0.5, -5, 0, 0)
+					colR.Position = UDim2.new(0.5, 5, 0, 0)
+					colR.Visible = true
+					for i, sf in ipairs(sectionFrames) do
+						sf.Parent = ((i % 2 == 1) and colL or colR)
+						sf.LayoutOrder = i
+					end
+				end
+			end
+			pageScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(syncPageColumns)
+			local pageLayout = {
+				AbsoluteContentSize = Vector2.new(0, 0),
+			}
+			local function refreshPseudoContent()
+				local h = singleMode and layL.AbsoluteContentSize.Y or math.max(layL.AbsoluteContentSize.Y, layR.AbsoluteContentSize.Y)
+				pageLayout.AbsoluteContentSize = Vector2.new(pageScroll.AbsoluteWindowSize.X, h)
+			end
+			layL:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refreshPseudoContent)
+			layR:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refreshPseudoContent)
 			attachPillScrollbar(pageScroll, false, bodyHolder)
 
 			local pageObj = {
@@ -3560,6 +3620,7 @@ local A = (function()
 				scroll = pageScroll,
 				layout = pageLayout,
 				secCount = 0,
+				syncColumns = syncPageColumns,
 			}
 			table.insert(state.pages, pageObj)
 
@@ -3580,7 +3641,9 @@ local A = (function()
 					AutomaticSize = Enum.AutomaticSize.Y,
 					BackgroundColor3 = THEME.Card,
 					LayoutOrder = pageObj.secCount,
-				}, pageScroll)
+				}, colL)
+				table.insert(sectionFrames, secFrame)
+				task.defer(syncPageColumns)
 				mk("UICorner", { CornerRadius = UDim.new(0, 14) }, secFrame)
 				mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.45 }, secFrame)
 				mk("UIPadding", {
@@ -3601,7 +3664,7 @@ local A = (function()
 					BackgroundTransparency = 1,
 					Font = THEME.FontTitle,
 					Text = upFn(secTitle),
-					TextSize = 11,
+					TextSize = 12,
 					TextWrapped = true,
 					TextColor3 = secAccent,
 					TextXAlignment = Enum.TextXAlignment.Left,
@@ -3653,7 +3716,7 @@ local A = (function()
 						BackgroundTransparency = 1,
 						Font = THEME.FontMed,
 						Text = txt,
-						TextSize = 12,
+						TextSize = 13,
 						TextWrapped = true,
 						TextColor3 = Color3.fromRGB(186, 230, 253),
 						TextXAlignment = Enum.TextXAlignment.Left,
@@ -3704,7 +3767,7 @@ local A = (function()
 						BackgroundTransparency = 1,
 						Font = THEME.FontSemi,
 						Text = title,
-						TextSize = 12,
+						TextSize = 13,
 						TextWrapped = true,
 						TextColor3 = THEME.Text,
 						TextXAlignment = Enum.TextXAlignment.Left,
@@ -3779,7 +3842,7 @@ local A = (function()
 						BackgroundTransparency = 1,
 						Font = THEME.FontSemi,
 						Text = title,
-						TextSize = 12,
+						TextSize = 13,
 						TextWrapped = true,
 						TextColor3 = THEME.Text,
 						TextXAlignment = Enum.TextXAlignment.Left,
@@ -3792,7 +3855,7 @@ local A = (function()
 							BackgroundTransparency = 1,
 							Font = THEME.FontReg,
 							Text = desc,
-							TextSize = 10,
+							TextSize = 11,
 							TextWrapped = true,
 							TextColor3 = THEME.Muted,
 							TextXAlignment = Enum.TextXAlignment.Left,
@@ -3981,26 +4044,26 @@ local A = (function()
 						end
 					end
 
-					local sliding = false
+					local slideInp = nil
 					local function slideAt(px)
 						local w = math.max(1, track.AbsoluteSize.X)
 						local frac = math.clamp((px - track.AbsolutePosition.X) / w, 0, 1)
 						applySlider(minV + (maxV - minV) * frac, true)
 					end
 					track.InputBegan:Connect(function(inp)
-						if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-							sliding = true
+						if not slideInp and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+							slideInp = inp
 							slideAt(inp.Position.X)
 						end
 					end)
 					UIS.InputChanged:Connect(function(inp)
-						if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+						if slideInp and (inp == slideInp or inp.UserInputType == Enum.UserInputType.MouseMovement) then
 							slideAt(inp.Position.X)
 						end
 					end)
 					UIS.InputEnded:Connect(function(inp)
-						if sliding and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
-							sliding = false
+						if slideInp and (inp == slideInp or inp.UserInputType == Enum.UserInputType.MouseButton1) then
+							slideInp = nil
 						end
 					end)
 					valBox.FocusLost:Connect(function()
@@ -14471,7 +14534,14 @@ task.spawn(function()
 					end
 				end
 			end
-			if Settings["Auto Sea Event"] and getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+			local _seaPreempted = false
+			if getgenv().GetTopActivePriorityTask and getgenv().GetBananaTaskPriorityRank then
+				local _topT = getgenv().GetTopActivePriorityTask()
+				if _topT and _topT ~= "Auto Sea Event" and getgenv().GetBananaTaskPriorityRank(_topT) < getgenv().GetBananaTaskPriorityRank("Auto Sea Event") then
+					_seaPreempted = true
+				end
+			end
+			if Settings["Auto Sea Event"] and not _seaPreempted and getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
 				StackFarm = false
 				StackFarmOther = false
 				getgenv().StackFarm = false
@@ -29132,551 +29202,7 @@ function NormalizeSeaSkillWeapons(rawTbl)
 end
 getgenv().NormalizeSeaSkillWeapons = NormalizeSeaSkillWeapons
 SeaEventTab = Main.CreatePage({ Page_Name = "Sea Event", Page_Title = "Sea Event Tab" })
-SeaDungeonSection = SeaEventTab.CreateSection("Sea Dungeon / Mảnh Trái")
-ShardFruitSupportLabel = SeaDungeonSection.CreateLabel({ Title = "Trái hiện tại: Đang kiểm tra..." })
-ShardInventoryLabel = SeaDungeonSection.CreateLabel({ Title = "Mảnh đang có: ..." })
-ShardNeedLabel = SeaDungeonSection.CreateLabel({ Title = "Nấc tiếp theo: Đang kiểm tra..." })
-ShardTotalNeedLabel = SeaDungeonSection.CreateLabel({ Title = "Còn thiếu: Đang kiểm tra..." })
-ShardSkillTasksLabel = SeaDungeonSection.CreateLabel({ Title = "Nhiệm vụ chiêu (M1/Z/X/C/V): Bật Auto để quét" })
-do
-	local UPGRADABLE_FRUITS = {
-		["Pain-Pain"] = "Pain", ["Dough-Dough"] = "Dough", ["Gravity-Gravity"] = "Gravity",
-		["Flame-Flame"] = "Flame", ["Control-Control"] = "Control", ["Ice-Ice"] = "Ice",
-		["Blizzard-Blizzard"] = "Blizzard", ["Light-Light"] = "Light", ["Magma-Magma"] = "Magma",
-		["Sand-Sand"] = "Sand", ["Lightning-Lightning"] = "Lightning", ["Quake-Quake"] = "Quake",
-		["Buddha-Buddha"] = "Buddha", ["Venom-Venom"] = "Venom", ["Eagle-Eagle"] = "Eagle",
-		["Phoenix-Phoenix"] = "Phoenix", ["Spider-Spider"] = "Spider", ["Dark-Dark"] = "Dark",
-		["Yeti-Yeti"] = "Yeti", ["Dragon-Dragon"] = "Dragon",
-	}
-	getgenv().__UpgradableFruitsMap = UPGRADABLE_FRUITS
-
-	local function getMyFruitShards(fruitName)
-		local LP = game:GetService("Players").LocalPlayer
-		local fs = LP:FindFirstChild("Data") and LP.Data:FindFirstChild("FruitShards")
-		local res = { Yellow = 0, Orange = 0, Green = 0, Blue = 0, Prismatic = 0 }
-		if fs and fruitName then
-			for _, c in ipairs(fs:GetChildren()) do
-				if c:IsA("IntValue") and c.Value > 0 then
-					if c.Name == ("Yellow:" .. fruitName) then res.Yellow = c.Value
-					elseif c.Name == ("Orange:" .. fruitName) then res.Orange = c.Value
-					elseif c.Name == ("Green:" .. fruitName) then res.Green = c.Value
-					elseif c.Name == ("Blue:" .. fruitName) then res.Blue = c.Value
-					elseif c.Name == fruitName then res.Prismatic = c.Value
-					end
-				end
-			end
-		end
-		return res
-	end
-	getgenv().__GetMyFruitShards = getMyFruitShards
-
-	local function scanNextFruitUpgrade(toolName, myShards)
-		local RS = game:GetService("ReplicatedStorage")
-		local ap = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("AbilityProgression")
-		if not ap then return nil end
-		local okF, res = pcall(function() return require(ap).fruits() end)
-		if not okF or type(res) ~= "table" or res.Type ~= "Fruits" or type(res.Views) ~= "table" then
-			return nil
-		end
-		for _, v in ipairs(res.Views) do
-			if v.Tool == toolName then
-				local reachedIds = {}
-				for _, s in ipairs(v.Slots or {}) do
-					for _, vr in ipairs(s.Variants or {}) do
-						for _, lv in ipairs(vr.Levels or {}) do
-							if lv.Reached then reachedIds[lv.Id] = true end
-						end
-					end
-				end
-				for _, s in ipairs(v.Slots or {}) do
-					for _, vr in ipairs(s.Variants or {}) do
-						for _, lv in ipairs(vr.Levels or {}) do
-							if not lv.Reached then
-								local req = lv.Requires or {}
-								local preOk = true
-								for _, rid in ipairs(req.LevelIds or {}) do
-									if not reachedIds[rid] then preOk = false; break end
-								end
-								if preOk then
-									local needShards = req.Shards or {}
-									local missing = {}
-									local enough = true
-									for color, amt in pairs(needShards) do
-										local have = myShards[color] or 0
-										if have < amt then
-											enough = false
-											missing[color] = amt - have
-										end
-									end
-									return {
-										id = lv.Id,
-										name = lv.DisplayName or lv.Id,
-										need = needShards,
-										missing = missing,
-										enough = enough,
-									}
-								end
-							end
-						end
-					end
-				end
-			end
-		end
-		return nil
-	end
-	getgenv().__ScanNextFruitUpgrade = scanNextFruitUpgrade
-
-	local function scanAllSkillTasks(toolName, myShards)
-		local RS = game:GetService("ReplicatedStorage")
-		local LP = game:GetService("Players").LocalPlayer
-		local ap = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("AbilityProgression")
-		if not ap then return nil end
-		local okF, res = pcall(function() return require(ap).fruits() end)
-		if not okF or type(res) ~= "table" or res.Type ~= "Fruits" or type(res.Views) ~= "table" then
-			return nil
-		end
-		local awakenedSet = {}
-		local hasUnawakenedV2 = false
-		pcall(function()
-			local ta = RS.Modules.AbilityProgression:FindFirstChild("ToolAbilities")
-			local tool = (LP.Character and LP.Character:FindFirstChild(toolName)) or (LP:FindFirstChild("Backpack") and LP.Backpack:FindFirstChild(toolName))
-			if ta and tool then
-				for _, k in ipairs(require(ta).awakenedKeys(tool)) do
-					awakenedSet[tostring(k)] = true
-				end
-			end
-			local chk = RS:FindFirstChild("Remotes") and RS.Remotes:FindFirstChild("CommF_") and RS.Remotes.CommF_:InvokeServer("Awakener", "Check")
-			if type(chk) == "number" and chk > 0 then
-				hasUnawakenedV2 = true
-			end
-		end)
-		for _, v in ipairs(res.Views) do
-			if v.Tool == toolName then
-				local reachedIds = {}
-				for _, s in ipairs(v.Slots or {}) do
-					for _, vr in ipairs(s.Variants or {}) do
-						for _, lv in ipairs(vr.Levels or {}) do
-							if lv.Reached then reachedIds[lv.Id] = true end
-						end
-					end
-				end
-				local tasks = {}
-				local slotOrder = { M1 = 1, Z = 2, X = 3, C = 4, V = 5, F = 6 }
-				for idx, s in ipairs(v.Slots or {}) do
-					local key = tostring(s.Key or s.Name or ("S" .. tostring(idx)))
-					local slotDone = true
-					local firstPending = nil
-					local needsV2 = false
-					for _, vr in ipairs(s.Variants or {}) do
-						for _, lv in ipairs(vr.Levels or {}) do
-							if not lv.Reached then
-								slotDone = false
-								if not firstPending then
-									firstPending = lv
-								end
-								if lv.Locked and hasUnawakenedV2 and (key == "Z" or key == "X" or key == "C" or key == "V" or key == "F") and not awakenedSet[key] then
-									needsV2 = true
-								end
-							end
-						end
-					end
-					if not slotDone and firstPending then
-						local req = firstPending.Requires or {}
-						local needShards = req.Shards or {}
-						local missing = {}
-						local missText = {}
-						local enough = true
-						for color, amt in pairs(needShards) do
-							local have = myShards[color] or 0
-							if have < amt then
-								enough = false
-								missing[color] = amt - have
-								table.insert(missText, color .. ":" .. tostring(amt - have))
-							end
-						end
-						local desc = needsV2 and "Khóa (Cần up V2)" or (#missText > 0 and ("Thiếu " .. table.concat(missText, ", ")) or "Đủ mảnh — nâng cấp ngay")
-						table.insert(tasks, {
-							order = slotOrder[key] or (10 + idx),
-							key = key,
-							id = firstPending.Id,
-							name = firstPending.DisplayName or firstPending.Id,
-							needsV2 = needsV2,
-							need = needShards,
-							missing = missing,
-							enough = enough and not needsV2,
-							desc = desc,
-						})
-					end
-				end
-				table.sort(tasks, function(a, b) return a.order < b.order end)
-				return { tool = toolName, tasks = tasks }
-			end
-		end
-		return nil
-	end
-	getgenv().__ScanAllSkillTasks = scanAllSkillTasks
-
-	local lastRemoteScanT = 0
-	task.spawn(function()
-		while task.wait(1.5) do
-			pcall(function()
-				local LP = game:GetService("Players").LocalPlayer
-				local RS = game:GetService("ReplicatedStorage")
-				local df = LP:FindFirstChild("Data") and LP.Data:FindFirstChild("DevilFruit")
-				local toolName = df and tostring(df.Value) or "Không có"
-				local shortName = UPGRADABLE_FRUITS[toolName]
-				if shortName then
-					local awakenedCount = 0
-					pcall(function()
-						local ta = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("AbilityProgression") and RS.Modules.AbilityProgression:FindFirstChild("ToolAbilities")
-						local tool = (LP.Character and LP.Character:FindFirstChild(toolName)) or (LP:FindFirstChild("Backpack") and LP.Backpack:FindFirstChild(toolName))
-						if ta and tool then
-							awakenedCount = #require(ta).awakenedKeys(tool)
-						end
-					end)
-					ShardFruitSupportLabel.SetText("Trái: " .. shortName .. " — Hỗ trợ nâng cấp: CÓ (V2: " .. tostring(awakenedCount) .. " chiêu)")
-					local sh = getMyFruitShards(shortName)
-					local nxt = scanNextFruitUpgrade(toolName, sh)
-					if not nxt and tick() - lastRemoteScanT > 15 then
-						lastRemoteScanT = tick()
-						local ap = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("AbilityProgression")
-						if ap then
-							local apMod = require(ap)
-							pcall(function() apMod.open("Awakenings Expert") end)
-							nxt = scanNextFruitUpgrade(toolName, sh)
-							pcall(function() apMod.close() end)
-							if nxt then
-								nxt.tool = toolName
-								getgenv().__CachedFruitUpgradeNeed = nxt
-							end
-						end
-					end
-					if not nxt and getgenv().__CachedFruitUpgradeNeed and getgenv().__CachedFruitUpgradeNeed.tool == toolName then
-						nxt = getgenv().__CachedFruitUpgradeNeed
-						-- Cập nhật lại missing & enough theo số mảnh hiện tại
-						nxt.missing = {}
-						nxt.enough = true
-						for c, a in pairs(nxt.need or {}) do
-							local have = sh[c] or 0
-							if have < a then
-								nxt.enough = false
-								nxt.missing[c] = a - have
-							end
-						end
-					end
-					ShardInventoryLabel.SetText(string.format("Mảnh %s: Vàng:%d | Cam:%d | Lục:%d | Xanh:%d | LăngKính:%d", shortName, sh.Yellow, sh.Orange, sh.Green, sh.Blue, sh.Prismatic))
-					if nxt and nxt.tool == toolName then
-						local parts = {}
-						local missParts = {}
-						for c, a in pairs(nxt.need or {}) do
-							table.insert(parts, c .. ":" .. tostring(a))
-							local m = nxt.missing and nxt.missing[c] or 0
-							if m > 0 then
-								table.insert(missParts, c .. ":" .. tostring(m))
-							end
-						end
-						ShardNeedLabel.SetText("Nấc tiếp (" .. tostring(nxt.name) .. "): " .. (#parts > 0 and table.concat(parts, ", ") or "Đủ điều kiện"))
-						ShardTotalNeedLabel.SetText("Còn thiếu: " .. (#missParts > 0 and table.concat(missParts, ", ") or "Đủ mảnh — sẵn sàng nâng cấp!"))
-					else
-						ShardNeedLabel.SetText("Nấc tiếp theo: Không quét được từ xa")
-						ShardTotalNeedLabel.SetText("Còn thiếu: Bật Auto để bay tới Chuyên Gia Thức Tỉnh quét")
-					end
-					local st = scanAllSkillTasks(toolName, sh)
-					if st and st.tool == toolName then
-						getgenv().__CachedFruitSkillTasks = st
-					elseif getgenv().__CachedFruitSkillTasks and getgenv().__CachedFruitSkillTasks.tool == toolName then
-						st = getgenv().__CachedFruitSkillTasks
-					end
-					if st and st.tool == toolName then
-						if #st.tasks == 0 then
-							ShardSkillTasksLabel.SetText("Chiêu chưa xong: Đã sáng hết toàn bộ M1/Z/X/C/V!")
-						else
-							local lines = {}
-							for _, tk in ipairs(st.tasks) do
-								table.insert(lines, tk.key .. " (" .. tostring(tk.name) .. "): " .. tk.desc)
-							end
-							ShardSkillTasksLabel.SetText("Chưa xong: " .. table.concat(lines, " | "))
-						end
-					end
-				else
-					ShardFruitSupportLabel.SetText("Trái: " .. toolName .. " — Hỗ trợ nâng cấp: KHÔNG")
-					ShardInventoryLabel.SetText("Mảnh đang có: Không áp dụng cho trái này")
-					ShardNeedLabel.SetText("Nấc tiếp theo: Trái không hỗ trợ nâng cấp")
-					ShardTotalNeedLabel.SetText("Còn thiếu: Không cần mảnh")
-					ShardSkillTasksLabel.SetText("Nhiệm vụ chiêu: Không áp dụng")
-				end
-			end)
-		end
-	end)
-end
-
-SeaDungeonSection.CreateToggle(
-	{
-		Title = "Tự Động Farm Mảnh & Nâng Cấp Trái",
-		Desc = "Kiểm tra trái có hỗ trợ nâng cấp không -> tự farm đúng loại mảnh còn thiếu (Vàng: Ship, Cam: SeaBeast, Lục/Xanh: Sea Dungeon) -> đủ mảnh tự nâng cấp",
-		Default = Settings["Auto Upgrade Fruit Shards"] or false,
-	},
-	function(v)
-		SaveSettings("Auto Upgrade Fruit Shards", v)
-		if not v then
-			getgenv().__AutoUpgradeShardsBusy = false
-			return
-		end
-		task.spawn(function()
-			local RS = game:GetService("ReplicatedStorage")
-			local LP = game:GetService("Players").LocalPlayer
-			local function getAwakeningsExpertCF()
-				local npcs = workspace:FindFirstChild("NPCs")
-				local npc = npcs and (npcs:FindFirstChild("Awakenings Expert") or npcs:FindFirstChild("Awakening Expert") or npcs:FindFirstChild("Mysterious Scientist"))
-				if npc then
-					local p = npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
-					if p then return p.CFrame * CFrame.new(0, 2, 4) end
-				end
-				if game.PlaceId == getgenv().CheckPlaceId2 then
-					return CFrame.new(-6427, 250, -4490)
-				end
-				return CFrame.new(-12646.32, 374.26, -7557.43)
-			end
-			local function fireToggleByTitle(titleText, wantState)
-				local cg = (__BananaFindMenuGui and __BananaFindMenuGui()) or getgenv().__BananaMenuGui
-				if not cg then return false end
-				for _, d in ipairs(cg:GetDescendants()) do
-					if d:IsA("TextLabel") and d.Text == titleText then
-						local btn = d.Parent and (d.Parent:FindFirstChild("ToggleButton", true) or d.Parent:FindFirstChildWhichIsA("TextButton", true) or d.Parent:FindFirstChildWhichIsA("ImageButton", true))
-						if btn then
-							if type(getconnections) == "function" then
-								for _, sig in ipairs({ "MouseButton1Down", "MouseButton1Click", "Activated" }) do
-									if btn[sig] then
-										for _, c in ipairs(getconnections(btn[sig])) do
-											pcall(function() c:Fire() end)
-										end
-									end
-								end
-							end
-							return true
-						end
-					end
-				end
-				return false
-			end
-			local function ensureToggleOn(settingKey, titleTexts)
-				if Settings[settingKey] then return true end
-				for _, tName in ipairs(titleTexts) do
-					if fireToggleByTitle(tName, true) then
-						task.wait(0.15)
-						if Settings[settingKey] then return true end
-					end
-				end
-				Settings[settingKey] = true
-				return false
-			end
-			local talkedOnStart = false
-			while Settings["Auto Upgrade Fruit Shards"] do
-				pcall(function()
-					local df = LP:FindFirstChild("Data") and LP.Data:FindFirstChild("DevilFruit")
-					local toolName = df and tostring(df.Value) or ""
-					local shortName = getgenv().__UpgradableFruitsMap and getgenv().__UpgradableFruitsMap[toolName]
-					if not shortName then
-						getgenv().__AutoUpgradeShardsBusy = false
-						task.wait(2)
-						return
-					end
-					local ap = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("AbilityProgression")
-					local apMod = ap and require(ap) or nil
-					-- Khi mới bật: tự động bay tới nói chuyện với Chuyên Gia Thức Tỉnh để mở bảng cây kỹ năng và quét yêu cầu
-					if not talkedOnStart then
-						talkedOnStart = true
-						local npcCF = getAwakeningsExpertCF()
-						local hrp0 = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-						local tFly = tick()
-						while Settings["Auto Upgrade Fruit Shards"] and hrp0 and (hrp0.Position - npcCF.Position).Magnitude > 14 and tick() - tFly < 25 do
-							toTarget(npcCF, true)
-							task.wait(0.15)
-							hrp0 = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-						end
-						pcall(function()
-							if TweenManager then TweenManager.CancelCurrent() end
-						end)
-						getgenv().noclip = false
-						pcall(function()
-							local npc = workspace:FindFirstChild("NPCs") and workspace.NPCs:FindFirstChild("Awakenings Expert")
-							local nl = RS:FindFirstChild("NPCManager") and RS.NPCManager:FindFirstChild("NPCList")
-							if npc and nl then
-								local entry = require(nl).List["Awakenings Expert"]
-								if entry and type(entry.DialogueCallback) == "function" then
-									task.spawn(entry.DialogueCallback, npc)
-								end
-							end
-						end)
-						pcall(function()
-							local vim = game:GetService("VirtualInputManager")
-							vim:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-							task.wait(0.1)
-							vim:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-						end)
-						task.wait(0.6)
-						pcall(function()
-							local pg = LP:FindFirstChild("PlayerGui")
-							local dg = pg and pg:FindFirstChild("DialogueGui")
-							if dg and dg.Enabled then
-								for _, b in ipairs(dg:GetDescendants()) do
-									if b:IsA("GuiButton") and b.Visible and b.Active and type(firesignal) == "function" then
-										pcall(firesignal, b.Activated)
-										pcall(firesignal, b.MouseButton1Click)
-										break
-									end
-								end
-							end
-						end)
-						task.wait(0.6)
-						if apMod then
-							pcall(function() apMod.open("Awakenings Expert") end)
-							task.wait(0.25)
-							local sh0 = getgenv().__GetMyFruitShards(shortName)
-							local nxt0 = getgenv().__ScanNextFruitUpgrade(toolName, sh0)
-							if nxt0 then
-								nxt0.tool = toolName
-								getgenv().__CachedFruitUpgradeNeed = nxt0
-							end
-							local st0 = getgenv().__ScanAllSkillTasks and getgenv().__ScanAllSkillTasks(toolName, sh0)
-							if st0 then
-								getgenv().__CachedFruitSkillTasks = st0
-							end
-							pcall(function() apMod.close() end)
-						end
-					end
-					-- Kiểm tra nếu trái chưa thức tỉnh toàn bộ chiêu V2 -> tự động bật Auto Raid & Auto Awake Fruit để làm luôn
-					local needAwakenFirst = false
-					pcall(function()
-						local ta = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("AbilityProgression") and RS.Modules.AbilityProgression:FindFirstChild("ToolAbilities")
-						local tool = (LP.Character and LP.Character:FindFirstChild(toolName)) or (LP:FindFirstChild("Backpack") and LP.Backpack:FindFirstChild(toolName))
-						if ta and tool then
-							local awCount = #require(ta).awakenedKeys(tool)
-							local chk = RS:FindFirstChild("Remotes") and RS.Remotes:FindFirstChild("CommF_") and RS.Remotes.CommF_:InvokeServer("Awakener", "Check")
-							if type(chk) == "number" and chk > 0 and awCount < 4 then
-								needAwakenFirst = true
-							end
-						end
-					end)
-					if needAwakenFirst then
-						local raidMap = {
-							["Flame-Flame"] = "Flame", ["Ice-Ice"] = "Ice", ["Quake-Quake"] = "Quake",
-							["Light-Light"] = "Light", ["Dark-Dark"] = "Dark", ["Spider-Spider"] = "Spider",
-							["Lightning-Lightning"] = "Rumble", ["Magma-Magma"] = "Magma", ["Buddha-Buddha"] = "Buddha",
-							["Sand-Sand"] = "Sand", ["Phoenix-Phoenix"] = "Phoenix", ["Dough-Dough"] = "Dough",
-						}
-						if raidMap[toolName] then
-							Settings["Select Raid"] = raidMap[toolName]
-						end
-						ShardNeedLabel.SetText("Chưa đủ V2 — Tự bật Raid (" .. tostring(Settings["Select Raid"] or shortName) .. ") + Thức Tỉnh!")
-						ShardTotalNeedLabel.SetText("Đang tự động đi Raid & Thức Tỉnh V2 trước khi farm mảnh...")
-						getgenv().__AutoUpgradeShardsBusy = false
-						ensureToggleOn("Auto Awake Fruit", { "Auto Awake Fruit" })
-						ensureToggleOn("Auto Raid", { "Tự động Raid", "Auto Raid" })
-						task.wait(2)
-						return
-					end
-					getgenv().__AutoUpgradeShardsBusy = true
-					local sh = getgenv().__GetMyFruitShards(shortName)
-					local nxt = getgenv().__ScanNextFruitUpgrade(toolName, sh)
-					if not nxt and apMod then
-						-- 1. Thử quét từ xa trước (không cần bay nếu server cho phép)
-						pcall(function() apMod.open("AwakeningsExpert") end)
-						nxt = getgenv().__ScanNextFruitUpgrade(toolName, sh)
-						if nxt then
-							nxt.tool = toolName
-							getgenv().__CachedFruitUpgradeNeed = nxt
-						elseif getgenv().__CachedFruitUpgradeNeed and getgenv().__CachedFruitUpgradeNeed.tool == toolName then
-							-- Đã cache trước đó -> giữ nguyên kết quả để tiếp tục farm ngoài biển không cần bay về
-							nxt = getgenv().__CachedFruitUpgradeNeed
-							nxt.missing = {}
-							nxt.enough = true
-							for c, a in pairs(nxt.need or {}) do
-								local have = sh[c] or 0
-								if have < a then
-									nxt.enough = false
-									nxt.missing[c] = a - have
-								end
-							end
-						else
-							-- 2. Không quét được từ xa và chưa có cache -> bay tới NPC Chuyên Gia Thức Tỉnh (Awakenings Expert) và nói chuyện
-							local npcCF = getAwakeningsExpertCF()
-							local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-							if hrp and (hrp.Position - npcCF.Position).Magnitude > 12 then
-								toTarget(npcCF, true)
-								return
-							end
-							pcall(function()
-								if TweenManager then TweenManager.CancelCurrent() end
-							end)
-							getgenv().noclip = false
-							pcall(function()
-								local npc = workspace:FindFirstChild("NPCs") and workspace.NPCs:FindFirstChild("Awakenings Expert")
-								local nl = RS:FindFirstChild("NPCManager") and RS.NPCManager:FindFirstChild("NPCList")
-								if npc and nl then
-									local entry = require(nl).List["Awakenings Expert"]
-									if entry and type(entry.DialogueCallback) == "function" then
-										task.spawn(entry.DialogueCallback, npc)
-									end
-								end
-							end)
-							pcall(function()
-								local vim = game:GetService("VirtualInputManager")
-								vim:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-								task.wait(0.1)
-								vim:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-							end)
-							task.wait(0.5)
-							pcall(function() apMod.open("AwakeningsExpert") end)
-							nxt = getgenv().__ScanNextFruitUpgrade(toolName, sh)
-							if nxt then
-								nxt.tool = toolName
-								getgenv().__CachedFruitUpgradeNeed = nxt
-							end
-						end
-					elseif nxt then
-						nxt.tool = toolName
-						getgenv().__CachedFruitUpgradeNeed = nxt
-					end
-					if nxt and nxt.enough and not needAwakenFirst and apMod then
-						-- Thử nâng cấp từ xa trước; nếu server từ chối mới bay tới Awakenings Expert
-						local resU = apMod.unlockLevel(nxt.id)
-						if not (resU and resU.Success) then
-							local npcCF = getAwakeningsExpertCF()
-							local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-							if hrp and (hrp.Position - npcCF.Position).Magnitude > 14 then
-								toTarget(npcCF, true)
-								return
-							end
-							pcall(function() apMod.open("Awakenings Expert") end)
-							pcall(function() apMod.unlockLevel(nxt.id) end)
-						end
-						pcall(function() apMod.close() end)
-						getgenv().__CachedFruitUpgradeNeed = nil
-						getgenv().__CachedFruitSkillTasks = nil
-						talkedOnStart = false
-						task.wait(1)
-						return
-					end
-					if apMod then
-						pcall(function() apMod.close() end)
-					end
-
-					-- Gặp sự kiện biển nào đánh sự kiện đó & tự bật toggle thật để khởi chạy vòng lặp farm mảnh
-					local miss = nxt and nxt.missing or {}
-					if (miss.Green and miss.Green > 0) or (miss.Blue and miss.Blue > 0) then
-						ensureToggleOn("Auto Sea Dungeon", { "Tự Đi Sea Dungeon / Lair (Mảnh Trái)" })
-					end
-					if (miss.Yellow and miss.Yellow > 0) or (miss.Orange and miss.Orange > 0) or (not miss.Green and not miss.Blue) then
-						ensureToggleOn("Auto Sea Event", { "Auto Sea Event", "Tự động Sự kiện biển" })
-					end
-				end)
-				task.wait(1.5)
-			end
-			getgenv().__AutoUpgradeShardsBusy = false
-		end)
-	end
-)
+SeaDungeonSection = SeaEventTab.CreateSection("Sea Dungeon / Lair")
 if not getgenv().__CaveDungeonHooked then
 	getgenv().__CaveDungeonHooked = true
 	pcall(function()
@@ -29782,8 +29308,8 @@ getgenv().ClaimRelicChestsAndDungeonRewards = ClaimRelicChestsAndDungeonRewards
 
 SeaDungeonSection.CreateToggle(
 	{
-		Title = "Tự Đi Sea Dungeon / Lair (Mảnh Trái)",
-		Desc = "V2: Vào CaveGate chuẩn, phá Spawner, né pha ẩn/OUTLAST Boss, nhấn Ready kích Boss, nhặt Bag/Buff Nấm, Escape khi hầm sập",
+		Title = "Tự Đi Sea Dungeon / Lair (Tìm Đảo & Vào Hầm)",
+		Desc = "Chỉ đi tìm đảo Sea Dungeon / Lair, vào hầm đánh quái/boss và nhặt đồ (đã bỏ tự check mảnh & up trái)",
 		Default = Settings["Auto Sea Dungeon"] or false,
 	},
 	function(v)
@@ -31168,18 +30694,13 @@ do
 	getgenv().TryCraftGalleon = TryCraftGalleon
 
 	local function formatStatusLabel(st, extraMsg)
-		local sw = st.sw or {}
-		local swStr = sw.owned
-			and string.format("Thợ Tàu Lv.%d/25 (%d/%d)", sw.level or 1, sw.totalRank or 1, sw.maxRank or 11)
-			or "Thợ Tàu [Chưa mở]"
-		if st.unlocked and sw.isMaxed then
-			return "Galleon (6k HP) & Thợ Sửa Tàu: ĐÃ MAX FULL!"
+		if st.unlocked then
+			return "Galleon (6k HP): ĐÃ MỞ KHÓA!"
 		elseif type(extraMsg) == "string" and extraMsg ~= "" then
-			return string.format("%s | %s | Crew [%s] | Ván [%d]", swStr, extraMsg, st.inCrew and "Có" or "Chưa", math.min(st.planks or 0, 999))
+			return string.format("Galleon (6k HP) | %s | Crew [%s] | Valor [%d] | Ván [%d/15]", extraMsg, st.inCrew and "Có" or "Chưa", math.min(st.valor or 0, 9999), math.min(st.planks or 0, 999))
 		end
 		return string.format(
-			"%s | Crew [%s] | Valor [%d] | Ván [%d/15]",
-			swStr,
+			"Galleon (6k HP) | Crew [%s] | Valor [%d/300] | Ván [%d/15]",
 			st.inCrew and "Có" or "Chưa",
 			math.min(st.valor or 0, 9999),
 			math.min(st.planks or 0, 999)
@@ -31200,7 +30721,7 @@ do
 	SettingSeaEventSection.CreateToggle(
 		{
 			Title = "Tự Động Lấy Thuyền Mới (Galleon 6k Máu)",
-			Desc = "Tự tạo Crew -> Làm NV Thợ sửa tàu (Shark) & nâng Full Kỹ Năng -> Phá cây lấy Ván -> Săn Sea Event lấy Valor -> Craft Galleon (Brig)",
+			Desc = "Chỉ tự tạo Crew -> Phá cây lấy 15 Ván -> Săn Sea Event lấy 300 Valor -> Craft Galleon (không tự up nghề Thợ Tàu)",
 			Default = Settings["Auto Unlock Galleon"] or false,
 		},
 		function(v)
@@ -31306,17 +30827,16 @@ do
 
 				while Settings["Auto Unlock Galleon"] do
 					local st = GetGalleonUnlockState(true)
-					local sw = st.sw or {}
-					if st.unlocked and sw.isMaxed then
+					if st.unlocked then
 						getgenv().__UnlockGalleonFarmingValor = false
 						getgenv().__UnlockGalleonHuntingSharks = false
 						getgenv().__UnlockGalleonAutoRepairShip = false
 						SaveSettings("Select Boat", "Galleon")
 						pcall(function()
-							StatusGalleonLabel.SetText("Galleon (6k HP) & Thợ Sửa Tàu: ĐÃ MAX FULL!")
+							StatusGalleonLabel.SetText("Galleon (6k HP): ĐÃ MỞ KHÓA & ĐÃ CHỌN!")
 						end)
 						if type(A) == "table" and A.CreateNoti then
-							A.CreateNoti({ Title = "Galleon & Thợ Sửa Tàu", Desc = "Đã max full Thợ sửa tàu & mở khóa chọn Galleon!", ShowTime = 6 })
+							A.CreateNoti({ Title = "Galleon (6k HP)", Desc = "Đã mở khóa & tự chọn thuyền mới Galleon!", ShowTime = 6 })
 						end
 						SaveSettings("Auto Unlock Galleon", false)
 						break
@@ -31332,6 +30852,11 @@ do
 						end)
 						task.wait(3)
 					elseif not st.inCrew then
+						-- Don't yank player off an active Sea Event fight just to create crew
+						if getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+							task.wait(0.5)
+							continue
+						end
 						getgenv().__UnlockGalleonFarmingValor = false
 						getgenv().__UnlockGalleonHuntingSharks = false
 						getgenv().__UnlockGalleonAutoRepairShip = false
@@ -31409,204 +30934,12 @@ do
 							end
 							task.wait(0.6)
 						end
-					elseif not sw.owned then
-						local nowC = os.clock()
-						local needPoll = (teacherStatus == nil)
-							or (teacherStatus == "Rewarded")
-							or (teacherStatus == "Open")
-							or (teacherStatus == "Locked" and (sw.seaCleared or 0) >= 50 and nowC >= nextTeacherPoll)
-							or (teacherStatus == "Hunting" and sharksLeft <= 0)
-						if needPoll then
-							getgenv().__UnlockGalleonFarmingValor = false
-							getgenv().__UnlockGalleonHuntingSharks = false
-							getgenv().__UnlockGalleonAutoRepairShip = false
-							pcall(function()
-								StatusGalleonLabel.SetText(formatStatusLabel(st, "Đang tới gặp Thợ Sửa Tàu..."))
-							end)
-							if ensureNearShipwrightTeacher() then
-								local scCtrl = getSubclassController()
-								local tState, tArg = nil, nil
-								if scCtrl and type(scCtrl.VisitTeacher) == "function" then
-									local okV, r1, r2 = pcall(function()
-										return scCtrl:VisitTeacher("Shipwright")
-									end)
-									if okV then tState, tArg = r1, r2 end
-								end
-								if tState == "Offer" then
-									if scCtrl and type(scCtrl.AcceptQuest) == "function" then
-										pcall(function() scCtrl:AcceptQuest("Shipwright") end)
-									end
-									teacherStatus = "Hunting"
-									sharksLeft = tonumber(tArg) or 20
-									nextTeacherPoll = 0
-								elseif tState == "Hunting" then
-									teacherStatus = "Hunting"
-									sharksLeft = math.max(1, tonumber(tArg) or 1)
-									nextTeacherPoll = 0
-								elseif tState == "Rewarded" then
-									teacherStatus = "Rewarded"
-									task.wait(0.4)
-								elseif tState == "Open" then
-									teacherStatus = "Open"
-									if (sw.frags or 0) >= 3000 then
-										if scCtrl and type(scCtrl.Unlock) == "function" then
-											local okU = pcall(function() return scCtrl:Unlock("Shipwright") end)
-											if okU then
-												task.wait(0.4)
-												pcall(function() scCtrl:Equip("Shipwright") end)
-											end
-										end
-									else
-										pcall(function()
-											StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Thiếu Frags (%d/3000) để mở", sw.frags or 0)))
-										end)
-										task.wait(3)
-									end
-								elseif tState == "Locked" then
-									teacherStatus = "Locked"
-									nextTeacherPoll = os.clock() + 30
-								else
-									nextTeacherPoll = os.clock() + 10
-									task.wait(1)
-								end
-							end
-						else
-							-- Track nearby Shark deaths without polling Shipwright Teacher mid-trip
-							local enemiesF = workspace:FindFirstChild("Enemies")
-							local ch = LP.Character
-							local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
-							if teacherStatus == "Hunting" and enemiesF then
-								for _, e in ipairs(enemiesF:GetChildren()) do
-									if e.Name == "Shark" and not watchedSharks[e] then
-										local eHrp = e:FindFirstChild("HumanoidRootPart")
-										if eHrp and hrp and (eHrp.Position - hrp.Position).Magnitude < 1000 then
-											watchedSharks[e] = true
-											local counted = false
-											local hum = e:FindFirstChildOfClass("Humanoid")
-											local function markSharkDead()
-												if not counted then
-													counted = true
-													sharksLeft = math.max(0, sharksLeft - 1)
-												end
-											end
-											if hum then
-												if hum.Health <= 0 then
-													markSharkDead()
-												else
-													hum.Died:Connect(markSharkDead)
-												end
-											end
-											e.AncestryChanged:Connect(function(_, newParent)
-												if not newParent and not counted then
-													if not hum or hum.Health <= 0 then
-														markSharkDead()
-													end
-												end
-											end)
-										end
-									end
-								end
-							end
-							getgenv().__UnlockGalleonFarmingValor = true
-							getgenv().__UnlockGalleonHuntingSharks = (teacherStatus == "Hunting")
-							getgenv().__UnlockGalleonAutoRepairShip = false
-							pcall(function()
-								local phaseTxt = (teacherStatus == "Hunting")
-									and string.format("Săn Shark (%d còn lại)", math.max(sharksLeft, 1))
-									or string.format("Săn Sea Event mở khóa (%d/50)", math.min(sw.seaCleared or 0, 50))
-								StatusGalleonLabel.SetText(formatStatusLabel(st, phaseTxt))
-							end)
-							if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
-								pcall(AutoSeabeast)
-							end
-							task.wait(0.15)
-						end
-					elseif not sw.equipped then
-						getgenv().__UnlockGalleonFarmingValor = false
-						getgenv().__UnlockGalleonHuntingSharks = false
-						getgenv().__UnlockGalleonAutoRepairShip = false
-						local scCtrl = getSubclassController()
-						local equippedOk = false
-						if scCtrl and type(scCtrl.Equip) == "function" then
-							local okE, resE = pcall(function() return scCtrl:Equip("Shipwright") end)
-							equippedOk = okE and resE == true
-						end
-						if not equippedOk and ensureNearShipwrightTeacher() and scCtrl then
-							pcall(function()
-								scCtrl:VisitTeacher("Shipwright")
-								scCtrl:Equip("Shipwright")
-							end)
-						end
-						task.wait(0.4)
-					elseif not sw.isMaxed and sw.nextUpgrade then
-						local nxt = sw.nextUpgrade
-						local canBuyNow = (sw.level or 1) >= nxt.reqLevel
-							and (st.valor or 0) >= nxt.valor
-							and (sw.frags or 0) >= nxt.frags
-						if canBuyNow then
-							getgenv().__UnlockGalleonFarmingValor = false
-							getgenv().__UnlockGalleonHuntingSharks = false
-							getgenv().__UnlockGalleonAutoRepairShip = false
-							pcall(function()
-								StatusGalleonLabel.SetText(formatStatusLabel(st, "Nâng cấp " .. tostring(nxt.address:match("[^/]+$"))))
-							end)
-							local scCtrl = getSubclassController()
-							local bought = false
-							if scCtrl and type(scCtrl.SpendPoint) == "function" then
-								local okS, resS = pcall(function()
-									return scCtrl:SpendPoint(nxt.address)
-								end)
-								bought = okS and resS == true
-							end
-							if not bought and ensureNearShipwrightTeacher() and scCtrl then
-								pcall(function()
-									scCtrl:VisitTeacher("Shipwright")
-									scCtrl:SpendPoint(nxt.address)
-								end)
-							end
-							task.wait(0.35)
-						elseif (sw.frags or 0) < nxt.frags then
-							getgenv().__UnlockGalleonFarmingValor = false
-							getgenv().__UnlockGalleonHuntingSharks = false
-							getgenv().__UnlockGalleonAutoRepairShip = false
-							pcall(function()
-								StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Thiếu Frags (%d/%d)", sw.frags or 0, nxt.frags)))
-							end)
-							task.wait(3)
-						else
-							-- Buffer Wooden Planks for ship repairing + Galleon craft
-							if (st.planks or 0) < 8 then
-								plankFarmGoal = 25
-							elseif (st.planks or 0) >= plankFarmGoal then
-								plankFarmGoal = 0
-							end
-							if plankFarmGoal > 0 and (st.planks or 0) < plankFarmGoal then
-								getgenv().__UnlockGalleonFarmingValor = false
-								getgenv().__UnlockGalleonHuntingSharks = false
-								getgenv().__UnlockGalleonAutoRepairShip = false
-								if type(getgenv().StopSailBoat) == "function" then pcall(getgenv().StopSailBoat) end
-								if type(unseatFromBoat) == "function" then pcall(unseatFromBoat) end
-								pcall(function()
-									StatusGalleonLabel.SetText(formatStatusLabel(st, string.format("Phá cây lấy Ván (%d/%d)", st.planks or 0, plankFarmGoal)))
-								end)
-								farmOneTreeStep(st.planks or 0)
-							else
-								getgenv().__UnlockGalleonFarmingValor = true
-								getgenv().__UnlockGalleonHuntingSharks = false
-								getgenv().__UnlockGalleonAutoRepairShip = ((sw.level or 1) < 25 and (st.planks or 0) >= 1)
-								pcall(function()
-									local goalTxt = ((sw.level or 1) < nxt.reqLevel)
-										and string.format("Farm Sea & Sửa tàu (Lv.%d/%d)", sw.level or 1, nxt.reqLevel)
-										or string.format("Farm Valor (%d/%d)", st.valor or 0, nxt.valor)
-									StatusGalleonLabel.SetText(formatStatusLabel(st, goalTxt))
-								end)
-								if not Settings["Auto Sea Event"] and type(AutoSeabeast) == "function" then
-									pcall(AutoSeabeast)
-								end
-								task.wait(0.15)
-							end
-						end
 					elseif st.planks < 15 then
+						-- Do NOT interrupt an active Sea Event fight or sailing trip to fly back for planks
+						if getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+							task.wait(0.4)
+							continue
+						end
 						getgenv().__UnlockGalleonFarmingValor = false
 						getgenv().__UnlockGalleonHuntingSharks = false
 						getgenv().__UnlockGalleonAutoRepairShip = false
@@ -31628,6 +30961,10 @@ do
 						end
 						task.wait(0.15)
 					else
+						if getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+							task.wait(0.4)
+							continue
+						end
 						getgenv().__UnlockGalleonFarmingValor = false
 						getgenv().__UnlockGalleonHuntingSharks = false
 						getgenv().__UnlockGalleonAutoRepairShip = false
@@ -31649,10 +30986,10 @@ do
 							if crafted then
 								SaveSettings("Select Boat", "Galleon")
 								pcall(function()
-									StatusGalleonLabel.SetText("Galleon (6k HP) & Thợ Sửa Tàu: ĐÃ MAX FULL!")
+									StatusGalleonLabel.SetText("Galleon (6k HP): ĐÃ MỞ KHÓA & ĐÃ CHỌN!")
 								end)
 								if type(A) == "table" and A.CreateNoti then
-									A.CreateNoti({ Title = "Galleon (6k HP)", Desc = "Đã craft & chọn thuyền mới Galleon (Brig)!", ShowTime = 6 })
+									A.CreateNoti({ Title = "Galleon (6k HP)", Desc = "Đã craft & chọn thuyền mới Galleon!", ShowTime = 6 })
 								end
 								SaveSettings("Auto Unlock Galleon", false)
 								break
@@ -33771,23 +33108,21 @@ function BuyBoatAndTeleBoat(P)
 			unseatFromBoat()
 			local repairPart = Y.PrimaryPart or Y:FindFirstChild("VehicleSeat", true) or Y:FindFirstChildWhichIsA("BasePart")
 			if repairPart then
-				if t:DistanceFromCharacter(repairPart.Position) < 25 then
+				local ch = t.Character
+				local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+				local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+				local bp = t:FindFirstChild("Backpack")
+				local dist = hrp and (hrp.Position - repairPart.Position).Magnitude or 999
+				if dist <= 28 and hrp then
 					if not isPlayerSeatedInBoat() then
-						toTarget(repairPart.CFrame * CFrame.new(0, 6, 0), true)
-						local hammer = t.Character and t.Character:FindFirstChild("_RepairHammer")
-						if hammer then
-							if not hammer:GetAttribute("Repairing") then
-								pcall(function() hammer.M1Down:FireServer("Default") end)
-								local rSpd = tonumber(hammer:GetAttribute("RepairSpeed")) or 1.2
-								task.wait(math.clamp(rSpd + 0.15, 0.6, 2.5))
-								if hammer.Parent and hammer:FindFirstChild("M1UP") then
-									pcall(function() hammer.M1UP:FireServer() end)
-								end
-								task.wait(0.2)
-							else
-								task.wait(0.35)
-							end
-						else
+						-- Hold position steadily beside boat without cancelling hammer swing via repeated toTarget calls
+						if dist > 14 or (hrp.Position.Y - repairPart.Position.Y) > 10 or (hrp.Position.Y - repairPart.Position.Y) < -2 then
+							toTarget(repairPart.CFrame * CFrame.new(0, 5, 0), true)
+							task.wait(0.12)
+						end
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						local hammer = (ch and ch:FindFirstChild("_RepairHammer")) or (bp and bp:FindFirstChild("_RepairHammer"))
+						if not hammer then
 							pcall(function()
 								local RS = game:GetService("ReplicatedStorage")
 								local scMod = RS:FindFirstChild("Controllers") and RS.Controllers:FindFirstChild("SubclassController")
@@ -33799,11 +33134,45 @@ function BuyBoatAndTeleBoat(P)
 									if rfAct then rfAct:InvokeServer("RequestHammer") end
 								end
 							end)
-							task.wait(1.0)
+							task.wait(0.6)
+							hammer = (ch and ch:FindFirstChild("_RepairHammer")) or (bp and bp:FindFirstChild("_RepairHammer"))
+						end
+						if hammer and hammer.Parent == bp and hum then
+							pcall(function() hum:EquipTool(hammer) end)
+							task.wait(0.18)
+						end
+						if hammer and hammer.Parent == ch then
+							-- Aim at boat hull and trigger repair swing + server remote cleanly
+							pcall(function()
+								hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(repairPart.Position.X, hrp.Position.Y, repairPart.Position.Z))
+							end)
+							if not hammer:GetAttribute("Repairing") then
+								pcall(function() hammer:Activate() end)
+								pcall(function()
+									if hammer:FindFirstChild("M1Down") then
+										hammer.M1Down:FireServer("Default")
+									end
+								end)
+								local rSpd = tonumber(hammer:GetAttribute("RepairSpeed")) or 1.1
+								local endWait = os.clock() + math.clamp(rSpd + 0.25, 0.7, 2.2)
+								while os.clock() < endWait and hammer.Parent == ch and ShouldRepairShip(Y) do
+									task.wait(0.12)
+								end
+								pcall(function()
+									if hammer.Parent and hammer:FindFirstChild("M1UP") then
+										hammer.M1UP:FireServer()
+									end
+								end)
+								task.wait(0.15)
+							else
+								task.wait(0.25)
+							end
+						else
+							task.wait(0.3)
 						end
 					end
 				else
-					toTarget(repairPart.CFrame * CFrame.new(0, 8, 0), true)
+					toTarget(repairPart.CFrame * CFrame.new(0, 6, 0), true)
 				end
 			end
 			return
@@ -34622,7 +33991,7 @@ function AutoSeabeast()
 						local cg = (__BananaFindMenuGui and __BananaFindMenuGui()) or getgenv().__BananaMenuGui
 						if cg then
 							for _, d in ipairs(cg:GetDescendants()) do
-								if d:IsA("TextLabel") and d.Text == "Tự Đi Sea Dungeon / Lair (Mảnh Trái)" then
+								if d:IsA("TextLabel") and (d.Text == "Tự Đi Sea Dungeon / Lair (Tìm Đảo & Vào Hầm)" or d.Text == "Tự Đi Sea Dungeon / Lair (Mảnh Trái)") then
 									local btn = d.Parent and d.Parent:FindFirstChild("ToggleButton", true)
 									if btn and type(getconnections) == "function" then
 										for _, sig in ipairs({ "MouseButton1Down", "MouseButton1Click", "Activated" }) do
@@ -44463,5 +43832,419 @@ do
 		end
 	end)
 end
+(function()
+	local UIS_TP = game:GetService("UserInputService")
+	local TweenS_TP = game:GetService("TweenService")
+
+	local EXCLUDE_PAGES = {
+		["Setting"] = true,
+		["Setting Farm"] = true,
+		["Hold and Select Skill"] = true,
+		["ESP"] = true,
+		["LocalPlayer"] = true,
+		["Task Priority"] = true,
+	}
+	local EXCLUDE_TITLES = {
+		["Bring Mob"] = true,
+		["Noclip"] = true,
+		["Walk On Water"] = true,
+		["Auto Turn On Buso"] = true,
+		["Auto Turn On Observation"] = true,
+		["Auto Turn On V3"] = true,
+		["Auto Turn On V4"] = true,
+		["Auto Click"] = true,
+		["Attack No Animation"] = true,
+		["No Frog"] = true,
+		["Auto Translate"] = true,
+		["White Screen"] = true,
+		["Black Screen"] = true,
+		["Boost Fps"] = true,
+		["Remove Notifications"] = true,
+		["Auto Load Script"] = true,
+		["Auto rejoin Disconnect"] = true,
+		["Fly Boat"] = true,
+		["Auto Normal Sail in Sea 6"] = true,
+		["Will Back When over 10km"] = true,
+		["Tween Safe if have Items"] = true,
+		["Reset Character Buy Boat"] = true,
+		["Use Portal Teleport"] = true,
+		["Use Submarine Teleport"] = true,
+		["Auto Dodge Skill Mobs"] = true,
+		["Auto Dodge Skill Seabeast"] = true,
+		["Auto Dodge Skill Terrorshark"] = true,
+		["Auto Repair Ur Ship"] = true,
+		["Use Normal Attack For Sea Event"] = true,
+		["Use Gun For Sea Event"] = true,
+		["Use Dragonstorm For Sea Event"] = true,
+		["Use Click M1 Fruit For Sea Event"] = true,
+		["Use Click M1 Skull Guitar For Sea Event"] = true,
+		["Auto Change Dragonstorm When Kill Boat"] = true,
+		["Auto Change Dragonstorm With Skull Guitar"] = true,
+		["Only Farm Boat and Seabeast"] = true,
+		["Only Farm Boat, Fish, TerrorShark and Sea beast"] = true,
+		["Tween Until Have Sea Event"] = true,
+		["Teleport Boat Other CFrame if Rough Sea"] = true,
+		["Kill Aura Đảo 4 & 5 (Raid)"] = true,
+		["Sea Dungeon: Dùng Dragonstorm Bắn Quái & Boss"] = true,
+		["Sea Dungeon: Né Lùi Xa Khi Yếu Máu"] = true,
+		["Sea Dungeon: Tự Escape Khi Đủ Key (An Toàn)"] = true,
+		["Sea Dungeon: Tự Ăn Nấm, Đồ Ăn & Nhặt EXP/Đồ Rơi"] = true,
+	}
+
+	local DEFAULT_TOP_ORDER = {
+		"Auto Present Event",
+		"Auto Pirate Raid",
+		"Auto Factory",
+		"Auto Elite Hunter",
+		"Teleport To Fruit",
+		"Auto Sea Event",
+		"Auto Sea Dungeon",
+		"Auto Unlock Galleon",
+		"Auto Raid",
+		"Auto Find Mirage",
+		"Auto Find Prehistoric Island",
+		"Auto Find Leviathan",
+		"Start Farm",
+	}
+
+	if type(Settings["TaskPriorityOrder"]) ~= "table" then
+		Settings["TaskPriorityOrder"] = {}
+		for _, n in ipairs(DEFAULT_TOP_ORDER) do
+			table.insert(Settings["TaskPriorityOrder"], n)
+		end
+	end
+
+	local function getOrderTable()
+		if type(Settings["TaskPriorityOrder"]) ~= "table" then
+			Settings["TaskPriorityOrder"] = {}
+		end
+		return Settings["TaskPriorityOrder"]
+	end
+
+	local function ensureInOrder(name)
+		local ord = getOrderTable()
+		for _, v in ipairs(ord) do
+			if v == name then return end
+		end
+		table.insert(ord, name)
+	end
+
+	local function getEnabledTasks()
+		local opts = getgenv().Options or {}
+		local enabledSet = {}
+		for title, entry in pairs(opts) do
+			if type(entry) == "table" and entry.type == "toggle" and entry.value == true then
+				if not EXCLUDE_PAGES[entry.Page_Name] and not EXCLUDE_TITLES[title] then
+					enabledSet[title] = entry
+					ensureInOrder(title)
+				end
+			end
+		end
+		local ord = getOrderTable()
+		local list = {}
+		for _, title in ipairs(ord) do
+			if enabledSet[title] then
+				table.insert(list, { title = title, entry = enabledSet[title] })
+			end
+		end
+		return list
+	end
+
+	local function isTaskActiveNow(title)
+		if title == "Auto Pirate Raid" then
+			return (type(GetPirateRaid) == "function" and (GetPirateRaid() or GetPirateRaid(true)) ~= nil) or getgenv().DetectRaidCastle == true
+		elseif title == "Auto Factory" then
+			return type(CheckNameBoss) == "function" and CheckNameBoss("Core") ~= nil
+		elseif title == "Auto Elite Hunter" then
+			return type(DetectEliteHunter) == "function" and DetectEliteHunter() ~= nil
+		elseif title == "Teleport To Fruit" then
+			return type(GetPathFruit) == "function" and GetPathFruit() ~= nil
+		elseif title == "Auto Sea Event" then
+			return (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent ~= nil) or Settings["Auto Sea Event"] == true
+		elseif title == "Auto Sea Dungeon" then
+			return getgenv().__AutoSeaDungeonBusy == true
+		end
+		return false
+	end
+
+	getgenv().GetBananaTaskPriorityRank = function(taskName)
+		local ord = getOrderTable()
+		for i, v in ipairs(ord) do
+			if v == taskName then return i end
+		end
+		return 999
+	end
+
+	getgenv().GetTopActivePriorityTask = function()
+		local tasks = getEnabledTasks()
+		for _, tk in ipairs(tasks) do
+			if isTaskActiveNow(tk.title) then
+				return tk.title
+			end
+		end
+		return nil
+	end
+
+	-- Upgrade global priority gate so Pirate Raid / Factory / Sea Event follow user's custom order
+	local _origGetPrio = getgenv().GetBananaTaskPriority
+	getgenv().GetBananaTaskPriority = function()
+		local top = getgenv().GetTopActivePriorityTask and getgenv().GetTopActivePriorityTask()
+		if top == "Auto Pirate Raid" or top == "Auto Factory" then
+			local myR = getgenv().GetBananaTaskPriorityRank(top)
+			local seaR = getgenv().GetBananaTaskPriorityRank("Auto Sea Event")
+			if myR < seaR then
+				return 2
+			end
+		end
+		if type(_origGetPrio) == "function" then
+			return _origGetPrio()
+		end
+		return 3
+	end
+
+	-- Build Task Priority UI Tab
+	local PriorityPage = Main.CreatePage({ Page_Name = "Task Priority", Page_Title = "Task Priority" })
+	local PrioritySec = PriorityPage.CreateSection("Task Priority")
+	local StatusLabelTP = PrioritySec.CreateLabel({ Title = "Đang chạy: Không có (tất cả chế độ đang bật sẽ hiện ở đây)" })
+
+	local guiRoot = getgenv().__BananaMenuGui
+	local pScroll = guiRoot and guiRoot:FindFirstChild("Page_Task Priority", true)
+	local pSecFrame = pScroll and pScroll:FindFirstChild("Section_Task Priority", true)
+	if pSecFrame then
+		local hintLbl = Instance.new("TextLabel")
+		hintLbl.Size = UDim2.new(1, 0, 0, 0)
+		hintLbl.AutomaticSize = Enum.AutomaticSize.Y
+		hintLbl.BackgroundTransparency = 1
+		hintLbl.Font = Enum.Font.Nunito
+		hintLbl.TextSize = 12
+		hintLbl.TextWrapped = true
+		hintLbl.TextColor3 = Color3.fromRGB(168, 182, 206)
+		hintLbl.TextXAlignment = Enum.TextXAlignment.Left
+		hintLbl.Text = "Kéo tay nắm [::] hoặc bấm nút ▲ / ▼ để sắp xếp thứ tự. Mục ở trên luôn được ưu tiên chạy trước (vd: Đánh Hải Tặc trên Sea Event -> đánh xong hải tặc sẽ quay lại Sea Event)."
+		hintLbl.LayoutOrder = 10
+		hintLbl.Parent = pSecFrame
+
+		local listBox = Instance.new("Frame")
+		listBox.Name = "PriorityListContainer"
+		listBox.Size = UDim2.new(1, 0, 0, 0)
+		listBox.AutomaticSize = Enum.AutomaticSize.Y
+		listBox.BackgroundTransparency = 1
+		listBox.LayoutOrder = 11
+		listBox.Parent = pSecFrame
+
+		local listLay = Instance.new("UIListLayout")
+		listLay.SortOrder = Enum.SortOrder.LayoutOrder
+		listLay.Padding = UDim.new(0, 6)
+		listLay.Parent = listBox
+
+		local lastSig = ""
+		local function moveTask(title, delta)
+			local ord = getOrderTable()
+			local idx = nil
+			for i, v in ipairs(ord) do
+				if v == title then idx = i; break end
+			end
+			if not idx then return end
+			local enabled = getEnabledTasks()
+			local visPos = nil
+			for i, tk in ipairs(enabled) do
+				if tk.title == title then visPos = i; break end
+			end
+			if not visPos then return end
+			local targetVis = visPos + delta
+			if targetVis < 1 or targetVis > #enabled then return end
+			local otherTitle = enabled[targetVis].title
+			local otherIdx = nil
+			for i, v in ipairs(ord) do
+				if v == otherTitle then otherIdx = i; break end
+			end
+			if otherIdx then
+				ord[idx], ord[otherIdx] = ord[otherIdx], ord[idx]
+				SaveSettings("TaskPriorityOrder", ord)
+				lastSig = ""
+			end
+		end
+
+		local function swapTasksByIndex(aIdx, bIdx, enabled)
+			if aIdx == bIdx or aIdx < 1 or bIdx < 1 or aIdx > #enabled or bIdx > #enabled then return end
+			local ord = getOrderTable()
+			local tA, tB = enabled[aIdx].title, enabled[bIdx].title
+			local pA, pB
+			for i, v in ipairs(ord) do
+				if v == tA then pA = i elseif v == tB then pB = i end
+			end
+			if pA and pB then
+				ord[pA], ord[pB] = ord[pB], ord[pA]
+				SaveSettings("TaskPriorityOrder", ord)
+				lastSig = ""
+			end
+		end
+
+		local draggingTitle, draggingStartY, draggingOrigIdx = nil, 0, nil
+		local activeRows = {}
+
+		local function renderPriorityList(force)
+			local enabled = getEnabledTasks()
+			local topRunning = getgenv().GetTopActivePriorityTask and getgenv().GetTopActivePriorityTask() or nil
+			local sigParts = { tostring(topRunning or "") }
+			for _, tk in ipairs(enabled) do table.insert(sigParts, tk.title) end
+			local sig = table.concat(sigParts, "|")
+			if not force and sig == lastSig then return end
+			lastSig = sig
+
+			pcall(function()
+				if topRunning then
+					StatusLabelTP.SetText("Đang chạy ưu tiên: " .. tostring(topRunning))
+				elseif #enabled == 0 then
+					StatusLabelTP.SetText("Chưa có chế độ farm nào đang bật")
+				else
+					StatusLabelTP.SetText("Đang chờ sự kiện (tổng " .. #enabled .. " chế độ đang bật)")
+				end
+			end)
+
+			for _, ch in ipairs(listBox:GetChildren()) do
+				if ch:IsA("GuiObject") then ch:Destroy() end
+			end
+			activeRows = {}
+
+			if #enabled == 0 then
+				local empty = Instance.new("TextLabel")
+				empty.Size = UDim2.new(1, 0, 0, 42)
+				empty.BackgroundColor3 = Color3.fromRGB(30, 38, 52)
+				empty.Font = Enum.Font.Nunito
+				empty.TextSize = 13
+				empty.TextColor3 = Color3.fromRGB(168, 182, 206)
+				empty.Text = "Hãy bật ít nhất 1 chế độ farm (vd: Sea Event, Pirate Raid, Factory...)"
+				empty.TextWrapped = true
+				empty.Parent = listBox
+				local uc = Instance.new("UICorner")
+				uc.CornerRadius = UDim.new(0, 10)
+				uc.Parent = empty
+				return
+			end
+
+			for i, tk in ipairs(enabled) do
+				local isRun = (topRunning == tk.title)
+				local row = Instance.new("Frame")
+				row.Name = "PrioRow_" .. i
+				row.Size = UDim2.new(1, 0, 0, 42)
+				row.BackgroundColor3 = isRun and Color3.fromRGB(24, 52, 68) or Color3.fromRGB(30, 38, 52)
+				row.LayoutOrder = i
+				row.Parent = listBox
+				local uc = Instance.new("UICorner")
+				uc.CornerRadius = UDim.new(0, 10)
+				uc.Parent = row
+				local st = Instance.new("UIStroke")
+				st.Color = isRun and Color3.fromRGB(52, 211, 153) or Color3.fromRGB(52, 65, 88)
+				st.Thickness = 1
+				st.Transparency = isRun and 0.1 or 0.35
+				st.Parent = row
+
+				local grip = Instance.new("TextButton")
+				grip.Size = UDim2.new(0, 30, 1, 0)
+				grip.Position = UDim2.new(0, 4, 0, 0)
+				grip.BackgroundTransparency = 1
+				grip.Font = Enum.Font.Ubuntu
+				grip.Text = "::"
+				grip.TextSize = 14
+				grip.TextColor3 = Color3.fromRGB(138, 156, 184)
+				grip.AutoButtonColor = false
+				grip.Parent = row
+				grip.InputBegan:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+						draggingTitle = tk.title
+						draggingStartY = inp.Position.Y
+						draggingOrigIdx = i
+					end
+				end)
+
+				local rank = Instance.new("TextLabel")
+				rank.Size = UDim2.new(0, 26, 1, 0)
+				rank.Position = UDim2.new(0, 30, 0, 0)
+				rank.BackgroundTransparency = 1
+				rank.Font = Enum.Font.MontserratBold
+				rank.Text = tostring(i)
+				rank.TextSize = 13
+				rank.TextColor3 = isRun and Color3.fromRGB(52, 211, 153) or Color3.fromRGB(88, 166, 255)
+				rank.Parent = row
+
+				local lbl = Instance.new("TextLabel")
+				lbl.Size = UDim2.new(1, -126, 1, 0)
+				lbl.Position = UDim2.new(0, 58, 0, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.Font = Enum.Font.Ubuntu
+				lbl.Text = tk.title
+				lbl.TextSize = 13
+				lbl.TextWrapped = true
+				lbl.TextColor3 = isRun and Color3.fromRGB(167, 243, 208) or Color3.fromRGB(240, 246, 252)
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.Parent = row
+
+				local upBtn = Instance.new("TextButton")
+				upBtn.Size = UDim2.new(0, 28, 0, 28)
+				upBtn.AnchorPoint = Vector2.new(1, 0.5)
+				upBtn.Position = UDim2.new(1, -38, 0.5, 0)
+				upBtn.BackgroundColor3 = Color3.fromRGB(22, 28, 39)
+				upBtn.Font = Enum.Font.Ubuntu
+				upBtn.Text = "^"
+				upBtn.TextSize = 14
+				upBtn.TextColor3 = (i == 1) and Color3.fromRGB(90, 104, 128) or Color3.fromRGB(240, 246, 252)
+				upBtn.AutoButtonColor = false
+				upBtn.Parent = row
+				local ucU = Instance.new("UICorner")
+				ucU.CornerRadius = UDim.new(0, 7)
+				ucU.Parent = upBtn
+				upBtn.Activated:Connect(function()
+					moveTask(tk.title, -1)
+					renderPriorityList(true)
+				end)
+
+				local dnBtn = Instance.new("TextButton")
+				dnBtn.Size = UDim2.new(0, 28, 0, 28)
+				dnBtn.AnchorPoint = Vector2.new(1, 0.5)
+				dnBtn.Position = UDim2.new(1, -6, 0.5, 0)
+				dnBtn.BackgroundColor3 = Color3.fromRGB(22, 28, 39)
+				dnBtn.Font = Enum.Font.Ubuntu
+				dnBtn.Text = "v"
+				dnBtn.TextSize = 13
+				dnBtn.TextColor3 = (i == #enabled) and Color3.fromRGB(90, 104, 128) or Color3.fromRGB(240, 246, 252)
+				dnBtn.AutoButtonColor = false
+				dnBtn.Parent = row
+				local ucD = Instance.new("UICorner")
+				ucD.CornerRadius = UDim.new(0, 7)
+				ucD.Parent = dnBtn
+				dnBtn.Activated:Connect(function()
+					moveTask(tk.title, 1)
+					renderPriorityList(true)
+				end)
+
+				table.insert(activeRows, row)
+			end
+		end
+
+		UIS_TP.InputEnded:Connect(function(inp)
+			if draggingTitle and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+				local dy = inp.Position.Y - draggingStartY
+				local steps = math.floor((dy / 44) + (dy >= 0 and 0.5 or -0.5))
+				if steps ~= 0 then
+					local enabled = getEnabledTasks()
+					local targetIdx = math.clamp((draggingOrigIdx or 1) + steps, 1, #enabled)
+					swapTasksByIndex(draggingOrigIdx, targetIdx, enabled)
+					renderPriorityList(true)
+				end
+				draggingTitle = nil
+				draggingOrigIdx = nil
+			end
+		end)
+
+		task.spawn(function()
+			while task.wait(0.8) do
+				if not pSecFrame.Parent then break end
+				pcall(renderPriorityList, false)
+			end
+		end)
+		task.defer(renderPriorityList, true)
+	end
+end)()
 getgenv().__BF_LOADED = game.JobId
 getgenv().__BananaStartingJob = nil
