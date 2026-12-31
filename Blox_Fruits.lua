@@ -189,7 +189,7 @@ do
 				for _, v in ipairs(list) do
 					local okV, matchName = pcall(function()
 						if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" then
-							return v.Name:find("Nousigi") or v.Name:find("Banana") or (not isPG and (v.Name:find("Cat") or v:FindFirstChild("Main", true)))
+							return v.Name:find("AppleDog") or v.Name:find("Nousigi") or v.Name:find("Banana") or (not isPG and (v.Name:find("Cat") or v:FindFirstChild("Main", true)))
 						end
 						return false
 					end)
@@ -1200,7 +1200,7 @@ getgenv().__BananaShutdown = function()
 			local isPG = cg:IsA("PlayerGui")
 			for _, v in ipairs(cg:GetChildren()) do
 				if v:IsA("ScreenGui") and v.Name ~= "RobloxGui" then
-					local matchName = v.Name:find("Nousigi") or v.Name:find("Banana") or (not isPG and (v.Name:find("Cat") or v:FindFirstChild("Main", true)))
+					local matchName = v.Name:find("AppleDog") or v.Name:find("Nousigi") or v.Name:find("Banana") or (not isPG and (v.Name:find("Cat") or v:FindFirstChild("Main", true)))
 					if matchName then
 						v:Destroy()
 					end
@@ -1232,26 +1232,667 @@ pcall(function()
 		end)
 	end)
 end)
+getgenv().__BananaText = (function()
+	local PAIRS = {
+		{ "Á", "á", "a" }, { "À", "à", "a" }, { "Ả", "ả", "a" }, { "Ã", "ã", "a" }, { "Ạ", "ạ", "a" },
+		{ "Ă", "ă", "a" }, { "Ắ", "ắ", "a" }, { "Ằ", "ằ", "a" }, { "Ẳ", "ẳ", "a" }, { "Ẵ", "ẵ", "a" }, { "Ặ", "ặ", "a" },
+		{ "Â", "â", "a" }, { "Ấ", "ấ", "a" }, { "Ầ", "ầ", "a" }, { "Ẩ", "ẩ", "a" }, { "Ẫ", "ẫ", "a" }, { "Ậ", "ậ", "a" },
+		{ "Đ", "đ", "d" },
+		{ "É", "é", "e" }, { "È", "è", "e" }, { "Ẻ", "ẻ", "e" }, { "Ẽ", "ẽ", "e" }, { "Ẹ", "ẹ", "e" },
+		{ "Ê", "ê", "e" }, { "Ế", "ế", "e" }, { "Ề", "ề", "e" }, { "Ể", "ể", "e" }, { "Ễ", "ễ", "e" }, { "Ệ", "ệ", "e" },
+		{ "Í", "í", "i" }, { "Ì", "ì", "i" }, { "Ỉ", "ỉ", "i" }, { "Ĩ", "ĩ", "i" }, { "Ị", "ị", "i" },
+		{ "Ó", "ó", "o" }, { "Ò", "ò", "o" }, { "Ỏ", "ỏ", "o" }, { "Õ", "õ", "o" }, { "Ọ", "ọ", "o" },
+		{ "Ô", "ô", "o" }, { "Ố", "ố", "o" }, { "Ồ", "ồ", "o" }, { "Ổ", "ổ", "o" }, { "Ỗ", "ỗ", "o" }, { "Ộ", "ộ", "o" },
+		{ "Ơ", "ơ", "o" }, { "Ớ", "ớ", "o" }, { "Ờ", "ờ", "o" }, { "Ở", "ở", "o" }, { "Ỡ", "ỡ", "o" }, { "Ợ", "ợ", "o" },
+		{ "Ú", "ú", "u" }, { "Ù", "ù", "u" }, { "Ủ", "ủ", "u" }, { "Ũ", "ũ", "u" }, { "Ụ", "ụ", "u" },
+		{ "Ư", "ư", "u" }, { "Ứ", "ứ", "u" }, { "Ừ", "ừ", "u" }, { "Ử", "ử", "u" }, { "Ữ", "ữ", "u" }, { "Ự", "ự", "u" },
+		{ "Ý", "ý", "y" }, { "Ỳ", "ỳ", "y" }, { "Ỷ", "ỷ", "y" }, { "Ỹ", "ỹ", "y" }, { "Ỵ", "ỵ", "y" },
+	}
+	local U2L, L2U, FOLD = {}, {}, {}
+	for _, p in ipairs(PAIRS) do
+		U2L[p[1]] = p[2]
+		L2U[p[2]] = p[1]
+		FOLD[p[1]] = p[3]
+		FOLD[p[2]] = p[3]
+	end
+	local function lowerVi(s)
+		s = tostring(s or "")
+		return (string.lower(s):gsub("[%z\1-\127\194-\244][\128-\191]*", function(ch)
+			return U2L[ch] or ch
+		end))
+	end
+	local function upperVi(s)
+		s = tostring(s or "")
+		return (string.upper(s):gsub("[%z\1-\127\194-\244][\128-\191]*", function(ch)
+			return L2U[ch] or ch
+		end))
+	end
+	local function foldVi(s)
+		s = tostring(s or "")
+		return (string.lower(s):gsub("[%z\1-\127\194-\244][\128-\191]*", function(ch)
+			return FOLD[ch] or ch
+		end))
+	end
+	local function matchSearch(hay, query)
+		local q = tostring(query or "")
+		if q == "" then return true end
+		local qL = lowerVi(q)
+		local qF = foldVi(q)
+		if qL ~= qF then
+			return string.find(lowerVi(hay), qL, 1, true) ~= nil
+		end
+		return string.find(foldVi(hay), qF, 1, true) ~= nil
+	end
+	return { lower = lowerVi, upper = upperVi, fold = foldVi, match = matchSearch }
+end)()
+
 getgenv().TopiTranslator = (function()
 	local HttpService = game:GetService("HttpService")
 	local CoreGui = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("CoreGui")
 
 	local BASE = "https://raw.githubusercontent.com/46ggihut-beep/topi-lang/main/lang/"
 	local CACHE_DIR = "Banana Cat Hub/lang"
-	local GUI_NAMES = { "Nousigi Hub GUI", "Nousigi Hub Notification" }
+	local GUI_NAMES = { "AppleDogHub_GUI", "AppleDogHub_Notification", "Nousigi Hub GUI", "Nousigi Hub Notification" }
 
-	local T = { Enabled = false }
-	local exact, patterns = {}, {}
+	local BUILTIN_VI = {
+		-- Tabs & Headers & UI Chrome
+		["Farming"] = "Farm Chính",
+		["Stack Farm"] = "Farm Kết Hợp",
+		["Farm Khác"] = "Farm Khác",
+		["Sea Event"] = "Sự Kiện Biển",
+		["Fruit & Raid"] = "Trái & Raid",
+		["Items"] = "Vật Phẩm",
+		["Upgrade Race"] = "Nâng Cấp Tộc",
+		["Volcano Event"] = "Sự Kiện Núi Lửa",
+		["Setting Farm"] = "Cài Đặt Farm",
+		["Hold and Select Skill"] = "Giữ & Chọn Chiêu",
+		["Status And Server"] = "Trạng Thái & SV",
+		["LocalPlayer"] = "Nhân Vật",
+		["Shop"] = "Cửa Hàng",
+		["PVP"] = "PVP",
+		["ESP"] = "ESP",
+		["Settings"] = "Cài Đặt",
+		["Menu Language"] = "Ngôn Ngữ Menu",
+		["Blox Fruit"] = "Trái Ác Quỷ",
+		["Apple Dog Hub"] = "Apple Dog Hub",
+		["Type here"] = "Nhập nội dung...",
+		["LeftControl"] = "LeftControl",
+		["Chạy"] = "Chạy",
+		["Mở Tab"] = "Mở Tab",
+		["Chưa chọn"] = "Chưa chọn",
+		["None"] = "Chưa chọn",
+		["Ready"] = "Sẵn sàng",
+		["Yes"] = "Có",
+		["No"] = "Không",
+		["Checking..."] = "Đang kiểm tra...",
+		["Tìm chức năng ở tất cả các tab..."] = "Tìm chức năng ở tất cả các tab...",
+		["Tìm trong danh sách..."] = "Tìm trong danh sách...",
+		["Không tìm thấy chức năng phù hợp."] = "Không tìm thấy chức năng phù hợp.",
+
+		-- Section Titles (exact + uppercase)
+		["ABILITIES SHOP"] = "CỬA HÀNG KỸ NĂNG",
+		["FIGHTING SHOP"] = "CỬA HÀNG VÕ",
+		["MISC SHOP"] = "CỬA HÀNG KHÁC",
+		["AUTO WORLD"] = "CHUYỂN BIỂN",
+		["BOAT SETTING"] = "CÀI ĐẶT THUYỀN",
+		["BOSS DARKBEARD"] = "BOSS RÂU ĐEN",
+		["BOSS DOUGH KING"] = "BOSS VUA BỘT",
+		["BOSS RIP INDRA"] = "BOSS RIP INDRA",
+		["BOSS SOUL REAPER"] = "BOSS THẦN CHẾT",
+		["DEVIL FRUIT"] = "TRÁI ÁC QUỶ",
+		["DUNGEON"] = "HẦM NGỤC",
+		["JOIN DUNGEON"] = "VÀO HẦM NGỤC",
+		["EVENT GAME"] = "SỰ KIỆN GAME",
+		["FARMING"] = "FARM CHÍNH",
+		["FARMING MATERIAL"] = "FARM NGUYÊN LIỆU",
+		["FARMING VOLCANO"] = "FARM NÚI LỬA",
+		["FULLY VOLCANO"] = "HOÀN TẤT NÚI LỬA",
+		["SETTINGS VOLCANO"] = "CÀI ĐẶT NÚI LỬA",
+		["GET ITEMS"] = "NHẬN VẬT PHẨM",
+		["HOLD SKILLS"] = "GIỮ CHIÊU",
+		["SELECT SKILLS"] = "CHỌN CHIÊU",
+		["KILL TRIAL"] = "DIỆT THỬ THÁCH",
+		["KITSUNE EVENT"] = "SỰ KIỆN KITSUNE",
+		["LEVIATHAN EVENT"] = "SỰ KIỆN LEVIATHAN",
+		["LOCAL PLAYER"] = "NHÂN VẬT",
+		["MASTERY FARM"] = "FARM THÔNG THẠO",
+		["MASTERY WEAPON"] = "THÔNG THẠO VŨ KHÍ",
+		["MIRAGE ISLAND / FARM"] = "ĐẢO BÍ ẨN / FARM",
+		["MULTI RAID"] = "MULTI RAID",
+		["RAID LAW"] = "RAID LAW",
+		["RAIDS"] = "RAID",
+		["RACE DRACO"] = "TỘC RỒNG",
+		["RACE NORMAL"] = "TỘC THƯỜNG",
+		["RACE V4"] = "TỘC V4",
+		["SERVER"] = "MÁY CHỦ",
+		["SETTING"] = "CÀI ĐẶT",
+		["SETTING FARM"] = "CÀI ĐẶT FARM",
+		["SETTINGS"] = "CÀI ĐẶT",
+		["STATUS"] = "TRẠNG THÁI",
+		["UPGRADE WEAPON"] = "NÂNG CẤP VŨ KHÍ",
+
+		-- Missing & Cleaned Controls (100% Vietnamese)
+		["% Health Player"] = "% Máu Người Chơi",
+		["Account Buy Chip"] = "Tài Khoản Mua Chip",
+		["Account Pick Slot Raid"] = "Tài Khoản Chọn Ô Raid",
+		["Account Start Dungeon"] = "Tài Khoản Vào Hầm Ngục",
+		["Attack Darkbeard"] = "Đánh Boss Râu Đen",
+		["Attack Dough King"] = "Đánh Vua Bột",
+		["Attack Fruit"] = "Tấn Công Bằng Trái",
+		["Attack Multi Segments Leviathan"] = "Đánh Nhiều Khúc Leviathan",
+		["Attack No Animation"] = "Đánh Không Hoạt Ảnh",
+		["Attack Rip Indra"] = "Đánh Rip Indra",
+		["Attack Soul Reaper"] = "Đánh Thần Chết",
+		["Aura Farm"] = "Farm Vòng Sát Thương",
+		["Auto Aimbot"] = "Tự Động Khóa Mục Tiêu",
+		["Auto Aimbot Gun"] = "Tự Động Ngắm Súng",
+		["Auto Attack Dungeon"] = "Tự Động Đánh Hầm Ngục",
+		["Auto Attack Leviathan"] = "Tự Động Đánh Leviathan",
+		["Auto Attack Mob and go next Floor"] = "Tự Đánh Quái & Lên Tầng Tiếp",
+		["Auto Awake Fruit"] = "Tự Động Thức Tỉnh Trái",
+		["Auto Buy Boat Beast Hunter"] = "Tự Mua Thuyền Săn Thú",
+		["Auto Buy Gear"] = "Tự Mua Gear",
+		["Auto Buy Gear Draco"] = "Tự Mua Gear Tộc Rồng",
+		["Auto Buy Haki Color"] = "Tự Mua Màu Haki",
+		["Auto Buy Legendary Sword"] = "Tự Mua Kiếm Huyền Thoại",
+		["Auto Buy Spy"] = "Tự Mua Thông Tin Spy",
+		["Auto CDK"] = "Tự Lấy Cursed Dual Katana",
+		["Auto Change Dragonstorm When Kill Boat"] = "Tự Đổi Dragonstorm Khi Bắn Thuyền",
+		["Auto Change Dragonstorm With Skull Guitar"] = "Tự Đổi Dragonstorm Với Skull Guitar",
+		["Auto Choose Gears"] = "Tự Chọn Gear",
+		["Auto Click"] = "Tự Động Click",
+		["Auto Collect Bone"] = "Tự Nhặt Xương",
+		["Auto Collect Egg"] = "Tự Nhặt Trứng",
+		["Auto Collect Mirage Chest"] = "Tự Nhặt Rương Đảo Bí Ẩn",
+		["Auto Collect Mirage Gear Parts"] = "Tự Nhặt Mảnh Gear Đảo Bí Ẩn",
+		["Auto Collect Soul Ember"] = "Tự Nhặt Tàn Hồn",
+		["Auto Craft Item Shark Anchor"] = "Tự Chế Tạo Mỏ Neo Cá Mập",
+		["Auto Craft and Auto Find and Auto Attack and Fix\n Auto Trial and auto Train Race and Buy Gear and Choose Gear"] = "Tự Chế Tạo, Tìm Đảo, Đánh Quái, Sửa Núi Lửa\nTự Thử Thách, Luyện Tộc, Mua & Chọn Gear",
+		["Auto Crafting Volcanic Magnet"] = "Tự Chế Tạo Nam Châm Núi Lửa",
+		["Auto Destroy IDK"] = "Tự Phá Hủy IDK",
+		["Auto Dodge Skill Mobs"] = "Tự Né Chiêu Quái",
+		["Auto Dodge Skill Seabeast"] = "Tự Né Chiêu Thủy Quái",
+		["Auto Dodge Skill Terrorshark"] = "Tự Né Chiêu Cá Mập Khủng Bố",
+		["Auto Elite Hunter"] = "Tự Săn Tinh Anh",
+		["Auto Event Prehistoric Island"] = "Tự Chơi Đảo Tiền Sử",
+		["Auto Factory"] = "Tự Đánh Nhà Máy",
+		["Auto Farm Mastery 600 Melees"] = "Tự Farm 600 Thông Thạo Võ",
+		["Auto Farm Mastery 600 Sword In Inventory"] = "Tự Farm 600 Thông Thạo Kiếm Trong Kho",
+		["Auto Find Leviathan"] = "Tự Tìm Leviathan",
+		["Auto Find Mirage"] = "Tự Tìm Đảo Bí Ẩn",
+		["Auto Find Prehistoric Island"] = "Tự Tìm Đảo Tiền Sử",
+		["Auto Finish Train Draco Quest"] = "Tự Hoàn Thành NV Luyện Tộc Rồng",
+		["Auto Finish Train Quest"] = "Tự Hoàn Thành NV Luyện Tộc",
+		["Auto Fire Shoot Heart Leviathan"] = "Tự Bắn Tim Leviathan",
+		["Auto Get Cyborg"] = "Tự Lấy Tộc Người Máy",
+		["Auto Get Cyborg Hop Collect Chest"] = "Tự Đổi Server Nhặt Rương Lấy Người Máy",
+		["Auto Get Fully Cyborg"] = "Tự Lấy Tộc Người Máy Hoàn Chỉnh",
+		["Auto Get Ghoul"] = "Tự Lấy Tộc Quỷ",
+		["Auto Get Rainbow Haki"] = "Tự Lấy Haki Cầu Vồng",
+		["Auto Join Dungeon"] = "Tự Vào Hầm Ngục",
+		["Auto Load Script"] = "Tự Động Tải Lại Script",
+		["Auto Multi Raid"] = "Tự Raid Nhiều Acc",
+		["Auto New World"] = "Tự Sang Biển 2",
+		["Auto Normal Sail in Sea 6"] = "Lái Thuyền Bình Thường Ở Biển 6",
+		["Auto Pick Card Dungeon"] = "Tự Chọn Thẻ Hầm Ngục",
+		["Auto Pirate Raid"] = "Tự Đánh Hải Tặc Tấn Công",
+		["Auto Pull Lever"] = "Tự Kéo Cần Gạt",
+		["Auto Quest [Katakuri/Bone/Tyrant]"] = "Tự Nhiệm Vụ [Katakuri/Xương/Tyrant]",
+		["Auto Raid"] = "Tự Động Raid",
+		["Auto Repair Ur Ship"] = "Tự Sửa Thuyền",
+		["Auto Reset Character"] = "Tự Reset Nhân Vật",
+		["Auto Saber"] = "Tự Lấy Kiếm Saber",
+		["Auto Sea Event"] = "Tự Săn Sự Kiện Biển",
+		["Auto Sea Event With Friend"] = "Tự Săn Sự Kiện Biển Cùng Bạn",
+		["Auto Soul Guitar"] = "Tự Lấy Đàn Hồn",
+		["Auto Spawn Kitsune Island"] = "Tự Triệu Hồi Đảo Kitsune",
+		["Auto Start Leviathan"] = "Tự Bắt Đầu Leviathan",
+		["Auto Stats"] = "Tự Cộng Chỉ Số",
+		["Auto Summon Rip Indra"] = "Tự Triệu Hồi Rip Indra",
+		["Auto Summon Soul Ember"] = "Tự Triệu Hồi Tàn Hồn",
+		["Auto TTK"] = "Tự Lấy Tam Kiếm",
+		["Auto Third World"] = "Tự Sang Biển 3",
+		["Auto Touch Pad Haki"] = "Tự Chạm Bệ Màu Haki",
+		["Auto Trade Azure Ember"] = "Tự Đổi Tàn Lam Hỏa",
+		["Auto Trade Bone"] = "Tự Đổi Xương",
+		["Auto Translate"] = "Tự Động Dịch",
+		["Auto Trial"] = "Tự Làm Thử Thách V4",
+		["Auto Trial Draco"] = "Tự Làm Thử Thách Tộc Rồng",
+		["Auto Turn On Buso"] = "Tự Bật Haki Vũ Trang",
+		["Auto Turn On Observation"] = "Tự Bật Haki Quan Sát",
+		["Auto Turn On V3"] = "Tự Bật Kỹ Năng V3",
+		["Auto Turn On V3 Near Door"] = "Tự Bật V3 Gần Cửa Thử Thách",
+		["Auto Turn On V4"] = "Tự Bật Tộc V4",
+		["Auto Tushita"] = "Tự Lấy Kiếm Tushita",
+		["Auto Tween Advanced Fruit Dealer"] = "Tự Bay Tới Thương Nhân Trái VIP",
+		["Auto Tween To Highest Point"] = "Tự Bay Lên Điểm Cao Nhất",
+		["Auto Tween To Mirage Island"] = "Tự Bay Tới Đảo Bí Ẩn",
+		["Auto Upgrade Gun Inventory"] = "Tự Nâng Cấp Súng Trong Kho",
+		["Auto Upgrade Race V2-V3"] = "Tự Nâng Cấp Tộc V2-V3",
+		["Auto Upgrade Race V2-V3 Draco"] = "Tự Nâng Cấp Tộc Rồng V2-V3",
+		["Auto Upgrade Sword Inventory"] = "Tự Nâng Cấp Kiếm Trong Kho",
+		["Auto Yama"] = "Tự Lấy Kiếm Yama",
+		["Auto Yoru Mini"] = "Tự Lấy Yoru Nhỏ",
+		["Auto Yoru Mini (Hop Server)"] = "Tự Lấy Yoru Nhỏ (Đổi Máy Chủ)",
+		["Auto complete 39 Sea 1 secret quests (Hidden Event)"] = "Tự hoàn thành 39 nhiệm vụ bí mật ở Biển 1 (Sự kiện ẩn)",
+		["Auto rejoin Disconnect"] = "Tự Vào Lại Khi Mất Kết Nối",
+		["Acient One Status"] = "Trạng Thái Cổ Nhân",
+		["Acient One Draco Status"] = "Trạng Thái Cổ Nhân Tộc Rồng",
+		["Buso Haki [ $25,000 Beli ]"] = "Haki Vũ Trang [ 25,000 Beli ]",
+		["Frozen Dimension"] = "Đảo Băng Giá",
+		["Observation haki [ $750,000 Beli ]"] = "Haki Quan Sát [ 750,000 Beli ]",
+		["Prehistoric Island"] = "Đảo Tiền Sử",
+		["Sharkman Karate"] = "Võ Người Cá (Sharkman Karate)",
+		["Skyjump [ $10,000 Beli ]"] = "Nhảy Không Trung [ 10,000 Beli ]",
+		["Soru [ $100,000 Beli ]"] = "Tốc Biến Soru [ 100,000 Beli ]",
+		["Black Screen"] = "Màn Hình Đen",
+		["Boost Fps"] = "Tăng FPS",
+		["Bring Mob"] = "Gom Quái",
+		["Bring Mob Count"] = "Số Quái Gom Tối Đa",
+		["Buy Blox Fruit Sniper Shop"] = "Tự Mua Trái Theo Danh Sách",
+		["Buy Dual Flintlock"] = "Mua Súng Đôi",
+		["Buy Race Cyborg"] = "Mua Tộc Người Máy",
+		["Buy Race Ghoul"] = "Mua Tộc Quỷ",
+		["Buy Spy"] = "Mua Thông Tin Spy",
+		["Change JumpPower"] = "Đổi Lực Nhảy",
+		["Change Speed Boat"] = "Đổi Tốc Độ Thuyền",
+		["Change Team"] = "Đổi Phe",
+		["Change WalkSpeed"] = "Đổi Tốc Độ Chạy",
+		["Collect Chest When Server Spawn\nGod's Chalice or Fist of Darkness"] = "Nhặt Rương Khi Server Có Chén Thánh hoặc Nắm Đấm Bóng Tối",
+		["Copy Config"] = "Sao Chép Cấu Hình",
+		["Copy JobId"] = "Sao Chép Mã Phòng",
+		["Distance Farm Aura"] = "Khoảng Cách Farm Vòng",
+		["Distance Teleport Y"] = "Khoảng Cách Dịch Chuyển Y",
+		["Dodge Sea Beast attack animations"] = "Tự né hoạt ảnh đòn đánh của Thủy Quái",
+		["Drive Boat To Hydra"] = "Lái Thuyền Tới Đảo Hydra",
+		["Drive Boat To Tiki"] = "Lái Thuyền Tới Đảo Tiki",
+		["ESP Berry"] = "Định Vị Quả Berry",
+		["ESP Fruit"] = "Định Vị Trái Ác Quỷ",
+		["ESP Island"] = "Định Vị Đảo",
+		["ESP Mirage Gear"] = "Định Vị Gear Đảo Bí Ẩn",
+		["ESP Mirage Island"] = "Định Vị Đảo Bí Ẩn",
+		["ESP Player"] = "Định Vị Người Chơi",
+		["Equip a gun and shoot Terror Shark or Sea Beast automatically"] = "Tự động cầm súng bắn Cá Mập Khủng Bố hoặc Thủy Quái",
+		["Farm Bones"] = "Farm Xương",
+		["Farm Height"] = "Độ Cao Khi Farm",
+		["Farm Katakuri"] = "Farm Katakuri",
+		["Farm Mastery"] = "Farm Thông Thạo",
+		["Farm Material"] = "Farm Nguyên Liệu",
+		["Fix UI Button Game"] = "Sửa Lỗi Nút Giao Diện Game",
+		["Fly Boat"] = "Bay Thuyền",
+		["Fully Event Prehistoric Island"] = "Hoàn Tất Sự Kiện Đảo Tiền Sử",
+		["Fully Trial Draco"] = "Hoàn Tất Thử Thách Tộc Rồng",
+		["Get Fruit In Inventory Low Beli"] = "Lấy Trái Giá Rẻ Từ Kho",
+		["Health %"] = "% Máu",
+		["Hop Find Darkbeard"] = "Đổi Server Tìm Râu Đen",
+		["Hop Find Dough King"] = "Đổi Server Tìm Vua Bột",
+		["Hop Find Katakuri"] = "Đổi Server Tìm Katakuri",
+		["Hop Server"] = "Đổi Máy Chủ",
+		["Hop Server Elite Hunter"] = "Đổi Server Săn Tinh Anh",
+		["Hop Server Elite Hunter\""] = "Đổi Server Săn Tinh Anh",
+		["Hop Server Find Boss Cursed Captain"] = "Đổi Server Tìm Thuyền Trưởng Nguyền Rủa",
+		["Hop Server Less People"] = "Đổi Server Ít Người",
+		["Hop Server [ Haki color or Legendary Sword]"] = "Đổi Server [Màu Haki hoặc Kiếm Huyền Thoại]",
+		["Hop Server [ Next Night or Near Full Moon > 2m ]"] = "Đổi Server [Đêm Tiếp Theo hoặc Trăng Tròn]",
+		["Hop Server [Trial Or Pull Lever]"] = "Đổi Server [Thử Thách hoặc Kéo Cần]",
+		["Hop Sever Raid"] = "Đổi Server Sau Raid",
+		["Hop if u have God chalice and teleport in safezone"] = "Đổi Server Nếu Có Chén Thánh & Vào Vùng An Toàn",
+		["Ignore Attack Katakuri"] = "Bỏ Qua Đánh Katakuri",
+		["Ignore Collect Bone [ Fully ]"] = "Bỏ Qua Nhặt Xương [Khi Đủ]",
+		["Ignore Craft Volcanic Magnet [ Fully Draco ]"] = "Bỏ Qua Chế Nam Châm [Tộc Rồng]",
+		["Ignore Craft Volcanic Magnet [ Fully ]"] = "Bỏ Qua Chế Nam Châm [Khi Đủ]",
+		["Input JobId Normal And JobId BananaCat"] = "Nhập Mã JobId Phòng Chơi",
+		["Input JumpPower"] = "Nhập Lực Nhảy",
+		["Input WalkSpeed"] = "Nhập Tốc Độ Chạy",
+		["It may take a bit longer to translate the first time."] = "Lần dịch đầu tiên có thể mất thêm vài giây.",
+		["Join JobId"] = "Vào Phòng Theo JobId",
+		["Just Use Skill when Player Active Ken"] = "Chỉ Dùng Chiêu Khi Địch Bật Haki Quan Sát",
+		["Kill Aura Only Raid And Volcano"] = "Hào Quang Tiêu Diệt Chỉ Ở Raid & Núi Lửa",
+		["Kill Aura With DragonStorm"] = "Hào Quang Tiêu Diệt Bằng Dragonstorm",
+		["Kill players When complete Trial"] = "Hạ Người Chơi Sau Khi Xong Thử Thách",
+		["Level Farm"] = "Farm Cấp Độ",
+		["Leviathan: Buy Find leviathan"] = "Leviathan: Mua Định Vị Leviathan",
+		["Load config in Web"] = "Tải Cấu Hình Từ Web",
+		["MISC PVP"] = "PVP KHÁC",
+		["Min Player Join Dungeon"] = "Số Người Tối Thiểu Vào Hầm Ngục",
+		["Multi Find Leviathan"] = "Tìm Leviathan Nhiều Lần",
+		["Multi Trial"] = "Thử Thách Nhiều Tài Khoản",
+		["No Frog"] = "Chống Làm Mờ Khi Địch Né",
+		["Noclip"] = "Đi Xuyên Vật Thể",
+		["Only Farm Boat and Seabeast"] = "Chỉ Farm Thuyền & Thủy Quái",
+		["Only Farm Boat, Fish, TerrorShark and Sea beast"] = "Chỉ Farm Thuyền, Cá, Cá Mập & Thủy Quái",
+		["Open Color"] = "Mở Đổi Màu Haki",
+		["Open Devil Fruit Shop"] = "Mở Cửa Hàng Trái Ác Quỷ",
+		["Open Devil Fruit Shop Mirage"] = "Mở Cửa Hàng Trái Đảo Bí Ẩn",
+		["Open Gui Server Browser (Low Player and Ping)"] = "Mở Bảng Tìm Server (Ít Người & Ping Thấp)",
+		["Open Title"] = "Mở Danh Hiệu",
+		["Please enable the damage counter so I can calculate the damage dealt to that segment.\nplz Turn on multi Segments first."] = "Vui lòng bật bộ đếm sát thương và chế độ nhiều khúc Leviathan trước.",
+		["Push Data To Web ( just push when join game,if push again plz rejoin )"] = "Đẩy Dữ Liệu Lên Web (chỉ đẩy một lần khi vào game)",
+		["Recommended: 350. If you’re farming spots close to each other, use a higher speed"] = "Khuyến nghị: 350. Nếu các điểm farm gần nhau, có thể tăng tốc độ cao hơn",
+		["Redeem Code"] = "Nhập Toàn Bộ Mã Quà",
+		["Refresh Player"] = "Làm Mới Danh Sách Người Chơi",
+		["Remove Notifications"] = "Tắt Thông Báo Game",
+		["Reroll Race"] = "Đổi Tộc Ngẫu Nhiên",
+		["Reset Character Buy Boat"] = "Reset Nhân Vật Khi Mua Thuyền",
+		["Reset Stats"] = "Đặt Lại Điểm Chỉ Số",
+		["Reset Teleport [ Beta ]"] = "Dịch Chuyển Bằng Reset [Thử Nghiệm]",
+		["Select Account Join"] = "Chọn Tài Khoản Tham Gia",
+		["Select Boat"] = "Chọn Thuyền",
+		["Select Card Priority"] = "Ưu Tiên Chọn Thẻ",
+		["Select Difficulty"] = "Chọn Độ Khó",
+		["Select Friend"] = "Chọn Bạn Bè",
+		["Select Gear V4"] = "Chọn Gear V4",
+		["Select Island"] = "Chọn Đảo",
+		["Select Material"] = "Chọn Nguyên Liệu",
+		["Select Method Aimbot"] = "Chọn Kiểu Aimbot",
+		["Select Method Farm"] = "Chọn Kiểu Farm",
+		["Select Method Farm Mastery"] = "Chọn Kiểu Farm Thông Thạo",
+		["Select Method Hop CDK"] = "Chọn Kiểu Đổi Server CDK",
+		["Select Method Kill Golem"] = "Chọn Kiểu Diệt Golem",
+		["Select Npc"] = "Chọn NPC",
+		["Select Owner Boat Beast Hunter Shoot Heart"] = "Chọn Chủ Thuyền Săn Thú Bắn Tim",
+		["Select Owner Boat Find Leviathan"] = "Chọn Chủ Thuyền Tìm Leviathan",
+		["Select Player Multi Raid"] = "Chọn Acc Tham Gia Multi Raid",
+		["Select Player PVP"] = "Chọn Người Chơi PVP",
+		["Select Players Multi"] = "Chọn Nhiều Người Chơi",
+		["Select Raid"] = "Chọn Loại Raid",
+		["Select Sea Events"] = "Chọn Sự Kiện Biển",
+		["Select Skills Blox Fruit"] = "Chọn Chiêu Trái Ác Quỷ",
+		["Select Skills Gun"] = "Chọn Chiêu Súng",
+		["Select Skills Melee"] = "Chọn Chiêu Võ",
+		["Select Skills Sword"] = "Chọn Chiêu Kiếm",
+		["Select Stats"] = "Chọn Chỉ Số Cộng",
+		["Select Team"] = "Chọn Phe",
+		["Select Weapon"] = "Chọn Vũ Khí",
+		["Select Weapon Attack Trial"] = "Chọn Vũ Khí Đánh Thử Thách",
+		["Select Weapon Dungeon"] = "Chọn Vũ Khí Hầm Ngục",
+		["Select Weapon Kill Golem"] = "Chọn Vũ Khí Diệt Golem",
+		["Select Weapons Fix Lava"] = "Chọn Vũ Khí Sửa Dung Nham",
+		["Select Weapons Use Skill"] = "Chọn Vũ Khí Tung Chiêu",
+		["Select Zone"] = "Chọn Vùng Biển",
+		["Set Delay Blox Fruit"] = "Độ Trễ Chiêu Trái Ác Quỷ",
+		["Set Delay Gun"] = "Độ Trễ Chiêu Súng",
+		["Set Delay Melee"] = "Độ Trễ Chiêu Võ",
+		["Set Delay Sword"] = "Độ Trễ Chiêu Kiếm",
+		["Show Item"] = "Xem Túi Đồ",
+		["Show Mirage Parts"] = "Hiện Vị Trí Đảo Bí Ẩn",
+		["Spam Join"] = "Spam Vào Phòng",
+		["Speed Boat Auto Drive"] = "Tốc Độ Lái Thuyền Tự Động",
+		["Speed Tween"] = "Tốc Độ Bay Tween",
+		["Stack Train With Trial Race"] = "Kết Hợp Luyện Tộc & Thử Thách",
+		["Start Farm"] = "Bắt Đầu Farm",
+		["Stop Tween"] = "Dừng Bay Tween",
+		["Summon Darkbeard"] = "Triệu Hồi Râu Đen",
+		["Summon Dough King"] = "Triệu Hồi Vua Bột",
+		["Summon Soul Reaper"] = "Triệu Hồi Thần Chết",
+		["Teleport Acient Clock"] = "Dịch Chuyển Đến Đồng Hồ Cổ",
+		["Teleport Boat Other CFrame if Rough Sea"] = "Dịch Chuyển Thuyền Khi Sóng Lớn",
+		["Teleport Frozen Dimension"] = "Dịch Chuyển Đảo Băng Giá",
+		["Teleport Mirage"] = "Dịch Chuyển Đảo Bí Ẩn",
+		["Teleport New World"] = "Dịch Chuyển Sang Biển 2",
+		["Teleport Old World"] = "Dịch Chuyển Về Biển 1",
+		["Teleport Player"] = "Dịch Chuyển Tới Người Chơi",
+		["Teleport Prehistoric Island"] = "Dịch Chuyển Đảo Tiền Sử",
+		["Teleport Thid Sea"] = "Dịch Chuyển Sang Biển 3",
+		["Teleport To Fruit"] = "Dịch Chuyển Tới Trái Ác Quỷ",
+		["Teleport To Fruit [ Hop Server ]"] = "Dịch Chuyển Tới Trái [Đổi Server]",
+		["Teleport To Island"] = "Dịch Chuyển Tới Đảo",
+		["Teleport To Kitsune Island"] = "Dịch Chuyển Tới Đảo Kitsune",
+		["Teleport To Npc"] = "Dịch Chuyển Tới NPC",
+		["Teleport Y if low health"] = "Bay Lên Cao Khi Máu Thấp",
+		["Teleport your boat to current Position"] = "Kéo Thuyền Tới Vị Trí Hiện Tại",
+		["There’s still a chance of a misclick"] = "Vẫn có tỉ lệ nhỏ bấm nhầm khi đánh",
+		["Time Delay Kill"] = "Độ Trễ Tiêu Diệt",
+		["Time Hop Server"] = "Thời Gian Chờ Đổi Server",
+		["Toggle GUI"] = "Phím Bật/Tắt Menu",
+		["Translate Language"] = "Ngôn Ngữ Dịch Khác",
+		["Turn on before Start Attack and Turn on Auto Trial"] = "Bật trước khi đánh và bật Tự Làm Thử Thách",
+		["Tween Boat To Frozen Dimension"] = "Lái Thuyền Tới Đảo Băng Giá",
+		["Tween Safe if have Items"] = "Di Chuyển An Toàn Khi Giữ Vật Phẩm",
+		["Tween Until Have Sea Event"] = "Chạy Thuyền Đến Khi Gặp Sự Kiện Biển",
+		["Use Click M1 Fruit For Sea Event"] = "Đánh Thường Trái Ác Quỷ (Sự Kiện Biển)",
+		["Use Click M1 Fruit Leviathan"] = "Đánh Thường Trái Ác Quỷ (Leviathan)",
+		["Use Click M1 Skull Guitar For Sea Event"] = "Đánh Thường Skull Guitar (Sự Kiện Biển)",
+		["Use Click M1 Skull Guitar Leviathan"] = "Đánh Thường Skull Guitar (Leviathan)",
+		["Use Dragonstorm For Sea Event"] = "Dùng Dragonstorm Săn Sự Kiện Biển",
+		["Use Gun For Sea Event"] = "Dùng Súng Cho Sự Kiện Biển",
+		["Use Melee/Sword M1 on Sea Beasts and eligible Sea Events"] = "Dùng đòn đánh thường Võ/Kiếm lên Thủy Quái & Sự Kiện Biển",
+		["Use Normal Attack For Sea Event"] = "Đánh Thường Cho Sự Kiện Biển",
+		["Use Portal Teleport"] = "Dùng Trái Cổng Dịch Chuyển",
+		["Use Skill when Kill Player"] = "Dùng Chiêu Khi Hạ Người Chơi",
+		["Use Skull Guitar with fix lava"] = "Dùng Skull Guitar Khi Sửa Dung Nham",
+		["Use Submarine Teleport"] = "Dùng Tàu Ngầm Dịch Chuyển",
+		["Use Your Boat Beast Hunter"] = "Dùng Thuyền Săn Thú Của Bạn",
+		["Use skill fast dont hold"] = "Tung Chiêu Nhanh Không Cần Giữ",
+		["Value Damage Multi Segments"] = "Mức Sát Thương Nhiều Khúc",
+		["Value Height Fly Boat"] = "Độ Cao Bay Thuyền",
+		["Value Speed Boat"] = "Tốc Độ Thuyền",
+		["Value Speed Fly Boat"] = "Tốc Độ Bay Thuyền",
+		["Value Speed Tween Boat"] = "Tốc Độ Chạy Thuyền",
+		["Values Azure Ember"] = "Số Tàn Lam Hỏa Cần Thu",
+		["Walk On Water"] = "Đi Trên Mặt Nước",
+		["When Kill Boat and Fish and TerrorShark use Dragonstorm\nKill Seabeast use Seabeast"] = "Khi đánh Thuyền, Cá & Cá Mập dùng Dragonstorm\nKhi đánh Thủy Quái dùng vũ khí riêng",
+		["When there's a sea event, it will stop to fight, and after finishing the fight, it will continue tweening"] = "Khi gặp sự kiện biển sẽ dừng lại đánh, đánh xong tiếp tục đi",
+		["White Screen"] = "Màn Hình Trắng",
+		["Will Back When over 10km"] = "Tự Quay Lại Khi Vượt Quá 10km",
+		["auto Start Event and Auto kill golem, Auto Fix Volcano"] = "Tự Bắt Đầu Sự Kiện, Diệt Golem & Sửa Núi Lửa",
+		["if u spawn in tiki it will reset for buy boat"] = "Nếu xuất hiện ở Tiki sẽ tự reset để mua thuyền",
+		["u can change value hop chest in Tab Farming Other"] = "Có thể chỉnh số rương nhặt trước khi đổi server ở tab Farm Khác",
+		["u need have 3 haki legendary,\nit will auto chest, kill Elite Hunter Find Chalice,\nSummon And Kill Rip Indra"] = "Cần đủ 3 màu Haki huyền thoại.\nSẽ tự nhặt rương, đánh Tinh Anh tìm Chén Thánh, triệu hồi và đánh Rip Indra",
+		["will auto turn on race \nif have players near door"] = "Sẽ tự bật chiêu tộc nếu có người đứng gần cửa",
+	}
+
+	local PAT_VI = {
+		{ pat = "^Timer: (.+)$", to = "Thời Gian: %1" },
+		{ pat = "^Server Timer: (.+)$", to = "Thời Gian Server: %1" },
+		{ pat = "^PlaceId: (.+)$", to = "Mã Map (PlaceId): %1" },
+		{ pat = "^Tyrant Eyes: (.+) Eyes$", to = "Mắt Tyrant: %1 Mắt" },
+		{ pat = "^Cake Prince: (.+) Mobs$", to = "Hoàng Tử Bột: Còn %1 Quái" },
+		{ pat = "^Leviathan: (.+)$", to = "Leviathan: %1" },
+		{ pat = "^Ancient One: (.+)$", to = "Cổ Nhân: %1" },
+		{ pat = "^Draco: (.+)$", to = "Tộc Rồng: %1" },
+		{ pat = "^Moon Phase: (.+) | (.+)$", to = "Pha Trăng: %1 | %2" },
+		{ pat = "^Ken Level : (.+)$", to = "Cấp Haki Quan Sát : %1" },
+		{ pat = "^Position : (.+)$", to = "Vị Trí : %1" },
+		{ pat = "^Mirage Island: (.+)$", to = "Đảo Bí Ẩn: %1" },
+		{ pat = "^Frozen Dimension: (.+)$", to = "Đảo Băng Giá: %1" },
+		{ pat = "^Prehistoric Island: (.+)$", to = "Đảo Tiền Sử: %1" },
+		{ pat = "^Elite Hunter: (.+)$", to = "Thợ Săn Tinh Anh: %1" },
+		{ pat = "^Doing Quest : (.+)$", to = "Đang Làm Nhiệm Vụ : %1" },
+		{ pat = "^Title Quest : (.+)$", to = "Nhiệm Vụ Danh Hiệu : %1" },
+		{ pat = "^Title Awakened Boss : (.+)$", to = "Boss Thức Tỉnh : %1" },
+		{ pat = "^Fighting (.+)$", to = "Đang Đánh %1" },
+		{ pat = "^Sailing boat to (.+)$", to = "Đang Lái Thuyền Tới %1" },
+		{ pat = "^Traveling to (.+)$", to = "Đang Di Chuyển Tới %1" },
+		{ pat = "^Next Time Spawn Fist of Darkness or God's Chalice: (.+)$", to = "Thời Gian Xuất Hiện Nắm Đấm / Chén Thánh: %1" },
+		{ pat = "^Secret Quest : (.+)/39 Quests$", to = "Nhiệm Vụ Bí Ẩn : %1/39 Nhiệm Vụ" },
+	}
+
+	local BUILTIN_EN = {
+		-- Tabs & Headers & UI Chrome (100% English)
+		["Farm Chính"] = "Farming",
+		["Farm Kết Hợp"] = "Stack Farm",
+		["Farm Khác"] = "Other Farm",
+		["Sự Kiện Biển"] = "Sea Event",
+		["Trái & Raid"] = "Fruit & Raid",
+		["Vật Phẩm"] = "Items",
+		["Nâng Cấp Tộc"] = "Upgrade Race",
+		["Sự Kiện Núi Lửa"] = "Volcano Event",
+		["Núi Lửa"] = "Volcano Event",
+		["Tộc / Race"] = "Upgrade Race",
+		["Cài Đặt Farm"] = "Farm Settings",
+		["Giữ & Chọn Chiêu"] = "Skills",
+		["Kỹ Năng"] = "Skills",
+		["Trạng Thái & SV"] = "Status & Server",
+		["Nhân Vật"] = "Character",
+		["Cửa Hàng"] = "Shop",
+		["Cài Đặt"] = "Settings",
+		["Hệ Thống"] = "Settings",
+		["Ngôn Ngữ Menu"] = "Menu Language",
+		["Chạy"] = "Run",
+		["Mở Tab"] = "Open Tab",
+		["Chưa chọn"] = "None",
+		["Sẵn sàng"] = "Ready",
+		["Đang kiểm tra..."] = "Checking...",
+		["Bật Auto để quét"] = "Enable Auto to scan",
+		["Mảnh đang có"] = "Owned Shards",
+		["Mảnh đang có: ..."] = "Owned Shards: ...",
+		["Random Trái"] = "Fruit Roll",
+		["Còn thiếu"] = "Remaining",
+		["Nấc tiếp theo"] = "Next Step",
+		["Thuyền 6k & Thợ sửa tàu"] = "Galleon 6k & Shipwright",
+		["Nhiệm vụ chiêu (M1/Z/X/C/V)"] = "Skill Quests (M1/Z/X/C/V)",
+		["Trạng Thái Câu Cá :"] = "Fishing Status:",
+		["Recommended: 350. If you’re farming spots close to each other, use a higher speed"] = "Recommended: 350. If you're farming spots close to each other, use a higher speed",
+		["There’s still a chance of a misclick"] = "There's still a chance of a misclick",
+		["Không quét được từ xa"] = "Cannot scan remotely",
+		["Tìm chức năng ở tất cả các tab..."] = "Search features across all tabs...",
+		["Tìm trong danh sách..."] = "Filter options...",
+		["Nhập nội dung..."] = "Enter text...",
+		["Không tìm thấy chức năng phù hợp."] = "No matching features found.",
+		["Apple Dog Hub"] = "Apple Dog Hub",
+
+		-- Section Titles (exact + uppercase)
+		["CÂU CÁ"] = "FISHING",
+		["FARM RƯƠNG"] = "CHEST FARM",
+		["NHẶT BERRY"] = "COLLECT BERRY",
+		["NHIỆM VỤ BÍ ẨN"] = "SECRET QUESTS",
+		["NHIỆM VỤ RỒNG"] = "DRAGON QUESTS",
+		["SEA DUNGEON / MẢNH TRÁI"] = "SEA DUNGEON / SHARDS",
+		["SỰ KIỆN GIÁNG SINH 2026"] = "CHRISTMAS EVENT 2026",
+		["TRÁI ÁC QUỶ"] = "DEVIL FRUITS",
+		["LUYỆN HAKI QUAN SÁT"] = "OBSERVATION HAKI",
+		["TỰ ĐÁNH BOSS"] = "AUTO BOSS",
+		["TỰ ĐÁNH QUÁI"] = "AUTO MOBS",
+		["ĐÁNH TẤT CẢ QUÁI"] = "KILL ALL MOBS",
+
+		-- Controls (100% Pure English)
+		["Chọn Boss"] = "Select Boss",
+		["Chọn Mồi Câu"] = "Select Bait",
+		["Chọn Nhiệm Vụ Câu Cá"] = "Select Fishing Quest",
+		["Chọn Quái"] = "Select Mob",
+		["Chọn Đồ Mua Shop Giáng Sinh"] = "Select Christmas Shop Items",
+		["Blox Fruit Sniper Shop"] = "Blox Fruit Sniper Shop",
+		["Dùng Kiểu Dịch Chuyển [ Rủi Ro ]"] = "Use Instant Teleport [ Risky ]",
+		["Haki Quan Sát Né: 5/5 điểm"] = "Observation Dodges: 5/5",
+		["Hop khi không có quest / giờ chết"] = "Hop Server When No Quest / Cooldown",
+		["Kill Aura Đảo 4 & 5 (Raid)"] = "Kill Aura Island 4 & 5 (Raid)",
+		["Khi vào Đảo 4 hoặc Đảo 5 trong Raid, quái tự chết luôn không cần đánh"] = "Mobs on Raid Island 4 & 5 die automatically without attacking",
+		["Kiểm tra trái có hỗ trợ nâng cấp không -> tự farm đúng loại mảnh còn thiếu (Vàng: Ship, Cam: SeaBeast, Lục/Xanh: Sea Dungeon) -> đủ mảnh tự nâng cấp"] = "Check fruit upgrade support -> auto farm missing shards (Yellow: Ship, Orange: SeaBeast, Green/Blue: Sea Dungeon) -> auto upgrade when ready",
+		["Luyện Haki Quan Sát"] = "Train Observation Haki",
+		["Luyện Haki Quan Sát [ Đổi Server ]"] = "Train Observation Haki [ Hop Server ]",
+		["Làm Mới Danh Sách Boss"] = "Refresh Boss List",
+		["Lưu Vị Trí Câu Cá"] = "Save Fishing Position",
+		["Máu dưới 38% tự lùi ra xa quái/boss (hoặc ra lửa trại x2 hồi máu) đến khi hồi >= 72%"] = "Retreat below 38% HP (or heal x2 at campfire) until recovered >= 72%",
+		["Random Trái Sự Kiện (Zioles)"] = "Roll Event Fruit (Zioles)",
+		["Random Trái Thường (Zioles)"] = "Roll Normal Fruit (Zioles)",
+		["Bay đến NPC Zioles (Blox Fruit Gacha) rồi mới Random Trái Thường"] = "Fly to Zioles NPC before rolling a normal fruit",
+		["Bay đến NPC Zioles (Blox Fruit Gacha) rồi mới quay Winter26Gacha (250 Kẹo)"] = "Fly to Zioles NPC before rolling Winter26Gacha (250 Candy)",
+		["Bay đến PresentPad / Hộp Quà Lớn khi đếm ngược và nhận quà"] = "Fly to Big Present Pad when ready and claim reward",
+		["Bay tới ChristmasGiftBox, đấm Melee phá hộp, hạ Trộm Quà và nhặt đồ rơi"] = "Fly to ChristmasGiftBox, break boxes, defeat thieves and collect drops",
+		["Chui ống khói đang mở ở CandyCane, nói chuyện NPC / tặng quà rồi thoát bằng ống khói"] = "Enter open chimneys in CandyCane, deliver gifts to NPCs and exit",
+		["Full Giáng Sinh 2026: Nhặt Quà > Hộp Quà Lớn > Krampus (+Triệu Hồi) > Giao Quà Ống Khói (+Nạp Lượt) > Đập Hộp Quà & Trộm"] = "Full Christmas 2026: Pickups > Big Present > Krampus (+Summon) > Chimney Delivery (+Refill) > Gift Boxes",
+		["Sea Dungeon: Dùng Dragonstorm Bắn Quái & Boss"] = "Sea Dungeon: Use Dragonstorm on Mobs & Boss",
+		["Sea Dungeon: Né Lùi Xa Khi Yếu Máu"] = "Sea Dungeon: Retreat When Low HP",
+		["Sea Dungeon: Tự Escape Khi Đủ Key (An Toàn)"] = "Sea Dungeon: Auto Escape With Keys (Safe)",
+		["Sea Dungeon: Tự Ăn Nấm, Đồ Ăn & Nhặt EXP/Đồ Rơi"] = "Sea Dungeon: Auto Eat Food/Mushrooms & Collect Drops",
+		["Số Rương Nhặt Trước Khi Đổi Server"] = "Chests Collected Before Hopping",
+		["Tự Bay Tới Bãi Câu Sự Kiện"] = "Auto Fly To Event Fishing Spot",
+		["Tự Bán Cá"] = "Auto Sell Fish",
+		["Tự Chơi Sự Kiện Giáng Sinh"] = "Auto Play Christmas Event",
+		["Tự Cất / Mở Hộp Quà Lễ Hội"] = "Auto Store / Open Holiday Gifts",
+		["Tự Cất Trái Ác Quỷ"] = "Auto Store Devil Fruits",
+		["Tự Farm Hộp Quà & Trộm Quà"] = "Auto Farm Gift Boxes & Thieves",
+		["Tự Giao Quà Ống Khói"] = "Auto Deliver Chimney Gifts",
+		["Tự Làm Nhiệm Vụ Bí Ẩn"] = "Auto Secret Quest",
+		["Tự Làm Nhiệm Vụ Dojo Trainer"] = "Auto Dojo Trainer Quest",
+		["Tự Làm Nhiệm Vụ Dragon Hunter"] = "Auto Dragon Hunter Quest",
+		["Tự Mua Chip & Đánh Boss Law"] = "Auto Buy Chip & Fight Law Boss",
+		["Tự Mua Shop Giáng Sinh"] = "Auto Buy Christmas Shop",
+		["Tự Mở Rương Cá"] = "Auto Open Fish Chests",
+		["Tự Nhận Nhiệm Vụ Câu Cá"] = "Auto Accept Fishing Quests",
+		["Tự Nhận Quà Giáng Sinh Lớn"] = "Auto Claim Big Christmas Gift",
+		["Tự Nhặt Berry"] = "Auto Collect Berry",
+		["Tự Nhặt Rương"] = "Auto Collect Chests",
+		["Tự Nhặt Đồ Giáng Sinh"] = "Auto Collect Christmas Drops",
+		["Tự Nâng Cấp Haki Quan Sát V2"] = "Auto Upgrade Observation V2",
+		["Tự Nạp Lượt Giao Quà (Santa)"] = "Auto Refill Gift Deliveries (Santa)",
+		["Tự Random Trái Sự Kiện (Zioles)"] = "Auto Roll Event Fruit (Zioles)",
+		["Tự Triệu Hồi Krampus"] = "Auto Summon Krampus",
+		["Tự bay đến NPC Zioles và quay Winter26Gacha (250 Kẹo)"] = "Auto fly to Zioles and roll Winter26Gacha (250 Candy)",
+		["Tự bay đến Tree Elf để triệu hồi Krampus khi đủ 10 Tất + 30 Đồ Trang Trí"] = "Auto fly to Tree Elf to summon Krampus with 10 Stockings + 30 Ornaments",
+		["Tự tạo Crew -> Làm NV Thợ sửa tàu (Shark) & nâng Full Kỹ Năng -> Phá cây lấy Ván -> Săn Sea Event lấy Valor -> Craft Galleon (Brig)"] = "Auto create Crew -> Shipwright quest & max skills -> Wood Planks -> Farm Sea Event Valor -> Craft Galleon",
+		["Tự ăn Nấm Đỏ/Xanh, đồ ăn lửa trại/hầm ngục (ChefPlatter), nhặt Orb/EXP, Shards & túi đồ quái rơi"] = "Auto eat Red/Blue Mushrooms & campfire food, collect EXP orbs, shards and loot bags",
+		["Tự Đi Sea Dungeon / Lair (Mảnh Trái)"] = "Auto Sea Dungeon / Lair (Fruit Shards)",
+		["Tự Đánh Boss Krampus"] = "Auto Fight Krampus Boss",
+		["Tự Đánh Tất Cả Quái & Boss"] = "Auto Kill All Mobs & Bosses",
+		["Tự Đổi Server Farm Rương"] = "Auto Hop Server Chest Farm",
+		["Tự Động Câu Cá"] = "Auto Fish",
+		["Tự Động Farm Mảnh & Nâng Cấp Trái"] = "Auto Farm Shards & Upgrade Fruit",
+		["Tự Động Giật Cần (Slap Battle)"] = "Auto Reel (Slap Battle)",
+		["Tự Động Lấy Thuyền Mới (Galleon 6k Máu)"] = "Auto Unlock Galleon (6k HP Boat)",
+		["Tự động cất kho hoặc mở Holiday Gift trong túi đồ"] = "Automatically store or open Holiday Gifts in inventory",
+		["Tự động dùng Kẹo mua các vật phẩm đã chọn trong Shop Giáng Sinh"] = "Automatically spend Candy to buy selected Christmas Shop items",
+		["Tự động nhặt Kẹo, Đồ Trang Trí, Tất và Rương Krampus rơi ra"] = "Automatically pick up Candy, Ornaments, Stockings and Krampus Chests",
+		["V2: Vào CaveGate chuẩn, phá Spawner, né pha ẩn/OUTLAST Boss, nhấn Ready kích Boss, nhặt Bag/Buff Nấm, Escape khi hầm sập"] = "V2: Enter CaveGate, break Spawners, dodge Outlast phases, trigger Boss, loot Buffs, escape before collapse",
+		["Vào cổng Krampus khi mở, né bão tuyết sau tinh thể, hạ Krampus và nhặt quà"] = "Enter Krampus portal when open, hide behind crystals during blizzard, defeat Krampus",
+		["Đánh Boss Đã Chọn"] = "Kill Selected Boss",
+		["Đánh Quái Đã Chọn"] = "Kill Selected Mob",
+		["Đánh Tất Cả Boss"] = "Kill All Bosses",
+		["Đến Biển 6 (???? / Biển bí ẩn) tự bay thấp xuống mặt nước và chạy bình thường"] = "Auto lower to water surface and sail normally in Sea 6",
+		["Đổi 10 Tất Giáng Sinh với Santa Claus để nạp lại lượt giao quà"] = "Trade 10 Stockings with Santa Claus to refill delivery attempts",
+		["Đổi Kích Thước Thanh Câu"] = "Resize Fishing Bar",
+		["Đổi Server Tìm Berry"] = "Hop Server Find Berry",
+		["Đổi Server Tìm Boss"] = "Hop Server Find Boss",
+		["Đổi Server Tìm Nhiệm Vụ Bí Ẩn"] = "Hop Server Secret Quest",
+		["Đủ 2 Key sẽ chạy thẳng về cổng EXIT giữ 100% mảnh/đồ thay vì đánh Boss cuối"] = "Rush to EXIT gate with 2 Keys to keep 100% shards & loot safely",
+		["Ưu tiên giữ khoảng cách an toàn + bắn Dragonstorm trong hầm ngục (tắt đi để đánh cận chiến)"] = "Keep safe range + shoot Dragonstorm in Dungeon (disable for melee)",
+	}
+
+	local PAT_EN = {
+		{ pat = "^Nhiệm Vụ Bí Ẩn : (.+)/(.+) Nhiệm Vụ$", to = "Secret Quest : %1/%2 Quests" },
+		{ pat = "^Thuyền 6k & Thợ sửa tàu: (.+)$", to = "Galleon 6k & Shipwright: %1" },
+		{ pat = "^Trái: ([^—]+)%s*—%s*Hỗ trợ nâng cấp:%s*CÓ %(V2:%s*(%d+) chiêu%)$", to = "Fruit: %1 - Upgrade Support: YES (V2: %2 skills)" },
+		{ pat = "^Trái: ([^—]+)%s*—%s*Hỗ trợ nâng cấp:%s*KHÔNG$", to = "Fruit: %1 - Upgrade Support: NO" },
+		{ pat = "^Trái: (.+) — Hỗ trợ nâng cấp: (.+)$", to = "Fruit: %1 - Upgrade Support: %2" },
+		{ pat = "^Mảnh (.+): Vàng:(.+) | Cam:(.+) | Lục:(.+) | Xanh:(.+) | LăngKính:(.+)$", to = "%1 Shards: Yellow:%2 | Orange:%3 | Green:%4 | Blue:%5 | Prism:%6" },
+		{ pat = "^Mảnh đang có: (.+)$", to = "Owned Shards: %1" },
+		{ pat = "^Còn thiếu: (.+)$", to = "Remaining: %1" },
+		{ pat = "^Nấc tiếp theo: (.+)$", to = "Next Step: %1" },
+		{ pat = "^Nhiệm vụ chiêu %(M1/Z/X/C/V%): (.+)$", to = "Skill Quests (M1/Z/X/C/V): %1" },
+		{ pat = "^Random Trái: (.+)$", to = "Fruit Roll: %1" },
+		{ pat = "^Random Thường: (.+) | Sự Kiện: (.+)$", to = "Normal Roll: %1 | Event: %2" },
+		{ pat = "^Kiểu Xử Lý Hộp Quà Lễ Hội: (.+)$", to = "Holiday Gift Mode: %1" },
+		{ pat = "^Trạng Thái Câu Cá :%s*(.*)$", to = "Fishing Status: %1" },
+		{ pat = "^Haki Quan Sát Né: (.+)$", to = "Observation Dodges: %1" },
+	}
+
+	local T = { Enabled = false, MenuLang = "Tiếng Việt", _onChange = nil }
+	local exact, patterns, luaPats = {}, {}, {}
 	local weak = { __mode = "k" }
 	local state = {
 		Text = { orig = setmetatable({}, weak), out = setmetatable({}, weak) },
 		PlaceholderText = { orig = setmetatable({}, weak), out = setmetatable({}, weak) },
 	}
 	local hooked = setmetatable({}, weak)
+	local busy = setmetatable({}, weak)
+	local myGen = (tonumber(getgenv().__TopiGen) or 0) + 1
+	getgenv().__TopiGen = myGen
+	if type(getgenv().__TopiConns) == "table" then
+		for _, cn in ipairs(getgenv().__TopiConns) do
+			pcall(function() cn:Disconnect() end)
+		end
+	end
+	local topConns = {}
+	getgenv().__TopiConns = topConns
+	local function trackConn(c)
+		if c then table.insert(topConns, c) end
+		return c
+	end
 
 	local function notify(desc)
 		pcall(function()
-			A.CreateNoti({ Title = "Auto Translate", Description = desc })
+			A.CreateNoti({ Title = "Apple Dog Hub", Desc = desc })
 		end)
 	end
 
@@ -1259,8 +1900,8 @@ getgenv().TopiTranslator = (function()
 		return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
 	end
 
-	local function build(data)
-		exact, patterns = {}, {}
+	local function buildExternal(data)
+		exact, patterns, luaPats = {}, {}, {}
 		for k, v in pairs(data) do
 			if type(k) == "string" and type(v) == "string" and v ~= "" and k:sub(1, 1) ~= "_" then
 				if k:find("{}", 1, true) then
@@ -1277,6 +1918,12 @@ getgenv().TopiTranslator = (function()
 		if exact[text] then
 			return exact[text]
 		end
+		for _, p in ipairs(luaPats) do
+			local res = text:gsub(p.pat, p.to)
+			if res ~= text then
+				return res
+			end
+		end
 		for _, p in ipairs(patterns) do
 			local caps = { text:match(p.pat) }
 			if #caps > 0 then
@@ -1285,6 +1932,24 @@ getgenv().TopiTranslator = (function()
 					i = i + 1
 					return caps[i] or ""
 				end))
+			end
+		end
+		-- Composite dropdown header / label "Prefix: Value"
+		local pfx, val = text:match("^([^:]+):%s*(.+)$")
+		if pfx and val then
+			local tPfx = exact[pfx]
+			local tVal = exact[val]
+			if tPfx or tVal then
+				return (tPfx or pfx) .. ": " .. (tVal or val)
+			end
+		end
+		-- Composite breadcrumb "Tab  >  Section"
+		local b1, b2 = text:match("^(.+)  >  (.+)$")
+		if b1 and b2 then
+			local tb1 = exact[b1] or exact[(__BananaText and __BananaText.upper or string.upper)(b1)] or b1
+			local tb2 = exact[b2] or exact[(__BananaText and __BananaText.upper or string.upper)(b2)] or b2
+			if tb1 ~= b1 or tb2 ~= b2 then
+				return tb1 .. "  >  " .. tb2
 			end
 		end
 	end
@@ -1310,6 +1975,9 @@ getgenv().TopiTranslator = (function()
 	end
 
 	local function apply(inst, prop)
+		if getgenv().__TopiGen ~= myGen or busy[inst] then
+			return
+		end
 		local o = state[prop]
 		local cur = inst[prop]
 		if cur == o.out[inst] or cur == "" then
@@ -1322,39 +1990,43 @@ getgenv().TopiTranslator = (function()
 		end
 		local r = lookup(cur)
 		if r and r ~= cur then
+			busy[inst] = true
 			o.out[inst] = r
 			inst[prop] = r
+			busy[inst] = nil
 		end
 	end
 
 	local function hook(inst)
+		if getgenv().__TopiGen ~= myGen then return end
 		local prop = propOf(inst)
 		if not prop or hooked[inst] then
 			return
 		end
 		hooked[inst] = true
-		inst:GetPropertyChangedSignal(prop):Connect(function()
+		trackConn(inst:GetPropertyChangedSignal(prop):Connect(function()
 			pcall(apply, inst, prop)
-		end)
+		end))
 		pcall(apply, inst, prop)
 	end
 
 	local attached = {}
 	local function attach(gui)
-		if attached[gui] then
+		if attached[gui] or getgenv().__TopiGen ~= myGen then
 			return
 		end
 		attached[gui] = true
 		for _, d in ipairs(gui:GetDescendants()) do
 			hook(d)
 		end
-		gui.DescendantAdded:Connect(function(d)
+		trackConn(gui.DescendantAdded:Connect(function(d)
 			task.defer(hook, d)
-		end)
+		end))
 	end
 
 	local started = false
 	local function ensureAttached()
+		if getgenv().__TopiGen ~= myGen then return end
 		for _, root in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or { CoreGui }) do
 			for _, n in ipairs(GUI_NAMES) do
 				local okF, g = pcall(root.FindFirstChild, root, n)
@@ -1367,17 +2039,18 @@ getgenv().TopiTranslator = (function()
 			started = true
 			for _, root in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or { CoreGui }) do
 				pcall(function()
-					root.ChildAdded:Connect(function(c)
+					trackConn(root.ChildAdded:Connect(function(c)
 						if table.find(GUI_NAMES, c.Name) then
 							task.defer(attach, c)
 						end
-					end)
+					end))
 				end)
 			end
 		end
 	end
 
 	local function retranslate()
+		if getgenv().__TopiGen ~= myGen then return end
 		for prop, o in pairs(state) do
 			for inst, text in pairs(o.orig) do
 				pcall(function()
@@ -1385,17 +2058,49 @@ getgenv().TopiTranslator = (function()
 					local show = r or text
 					local cur = inst[prop]
 					if cur ~= show and (cur == text or cur == o.out[inst]) then
+						busy[inst] = true
 						o.out[inst] = r
 						inst[prop] = show
+						busy[inst] = nil
 					end
 				end)
 			end
+		end
+		if type(T._onChange) == "function" then
+			pcall(T._onChange, T.MenuLang)
 		end
 	end
 
 	T.Langs = { Vietnamese = "vi", Japanese = "jp", Thai = "th", Chinese = "cn" }
 	T.LangList = { "Vietnamese", "Japanese", "Thai", "Chinese" }
-	T.LangName, T.Code = nil, nil
+	T.LangName, T.Code = "Vietnamese", "vi"
+
+	local function applyOfflineLang(mode)
+		T.MenuLang = mode
+		T.Enabled = true
+		patterns = {}
+		if mode == "English" then
+			exact = BUILTIN_EN
+			luaPats = PAT_EN
+		else
+			exact = BUILTIN_VI
+			luaPats = PAT_VI
+		end
+		ensureAttached()
+		retranslate()
+	end
+
+	function T.SetMenuLanguage(lang)
+		local mode = (lang == "English") and "English" or "Tiếng Việt"
+		applyOfflineLang(mode)
+	end
+
+	function T.GetPairTexts(s)
+		local a = tostring(s or "")
+		local v1 = BUILTIN_VI[a] or a
+		local v2 = BUILTIN_EN[a] or a
+		return a .. " " .. v1 .. " " .. v2
+	end
 
 	local function cachePath(code)
 		return CACHE_DIR .. "/" .. code .. ".json"
@@ -1429,9 +2134,8 @@ getgenv().TopiTranslator = (function()
 	end
 
 	local function fetch(code)
-		local ok, body = pcall(function()
-			return game:HttpGet(BASE .. code .. ".json")
-		end)
+		local rqFn = (__BananaHttpGet and function(u) return __BananaHttpGet(u, 2) end) or function(u) return game:HttpGet(u) end
+		local ok, body = pcall(rqFn, BASE .. code .. ".json")
 		if ok and type(body) == "string" and body:sub(1, 1) == "{" then
 			local ok2, d = pcall(function()
 				return HttpService:JSONDecode(body)
@@ -1443,19 +2147,23 @@ getgenv().TopiTranslator = (function()
 	end
 
 	local function loadLang(code)
+		if code == "vi" then
+			applyOfflineLang("Tiếng Việt")
+			return true
+		end
 		if not code then
 			return false
 		end
 		local data, raw = readCache(code)
 		if data then
-			build(data)
+			buildExternal(data)
 			retranslate()
 			task.spawn(function()
 				local fresh, freshRaw = fetch(code)
 				if fresh and freshRaw ~= raw then
 					writeCache(code, freshRaw)
 					if T.Enabled and T.Code == code then
-						build(fresh)
+						buildExternal(fresh)
 						retranslate()
 					end
 				end
@@ -1468,22 +2176,20 @@ getgenv().TopiTranslator = (function()
 		end
 		if fresh then
 			writeCache(code, freshRaw)
-			build(fresh)
+			buildExternal(fresh)
 			retranslate()
 			return true
 		end
-		build({})
-		retranslate()
 		return false
 	end
 
 	function T.SelectLang(name)
 		local code = T.Langs[name]
-		if not code or code == T.Code then
+		if not code then
 			return
 		end
 		T.LangName, T.Code = name, code
-		if T.Enabled then
+		if T.Enabled and code ~= "vi" then
 			task.spawn(function()
 				if not loadLang(code) then
 					notify("Can't load language file '" .. code .. ".json'")
@@ -1493,16 +2199,18 @@ getgenv().TopiTranslator = (function()
 	end
 
 	function T.SetEnabled(on)
-		T.Enabled = on and true or false
-		if T.Enabled then
-			ensureAttached()
-			task.spawn(function()
-				if not loadLang(T.Code) then
-					notify("Can't load language file '" .. tostring(T.Code) .. ".json'")
-				end
-			end)
+		if on then
+			if T.Code == "vi" then
+				applyOfflineLang("Tiếng Việt")
+			else
+				T.Enabled = true
+				ensureAttached()
+				task.spawn(function()
+					loadLang(T.Code)
+				end)
+			end
 		else
-			retranslate()
+			applyOfflineLang(T.MenuLang or "Tiếng Việt")
 		end
 	end
 
@@ -1536,211 +2244,2176 @@ getgenv().TopiTranslator = (function()
 
 	return T
 end)()
-local A
-do
-	local _uiCachePath = "Banana Cat Hub/_ui_lib_cache.lua"
-	local _uiUrl = "https://raw.githubusercontent.com/obiiyeuem/vthangsitink/refs/heads/main/zzzz.lua"
-	local _uiSrc = nil
-	local _uiFn = nil
-	local _usedCache = false
+local A = (function()
+	local TweenService = game:GetService("TweenService")
+	local UIS = game:GetService("UserInputService")
+	local Players = game:GetService("Players")
+	local CoreGui = game:GetService("CoreGui")
 
-	local function fetchFreshUi()
-		local src = __BananaHttpGet and __BananaHttpGet(_uiUrl, 3) or nil
-		if type(src) ~= "string" or #src <= 1000 then
-			local okH, bodyH = pcall(function() return game:HttpGet(_uiUrl) end)
-			if okH and type(bodyH) == "string" then src = bodyH end
+	local LIB = { Options = {} }
+
+	local THEME = {
+		BG = Color3.fromRGB(24, 26, 34),
+		Header = Color3.fromRGB(32, 35, 46),
+		Card = Color3.fromRGB(40, 44, 57),
+		Row = Color3.fromRGB(50, 55, 70),
+		RowHover = Color3.fromRGB(62, 68, 86),
+		Stroke = Color3.fromRGB(92, 102, 128),
+		Accent = Color3.fromRGB(56, 189, 248),
+		AccentSoft = Color3.fromRGB(26, 68, 98),
+		Green = Color3.fromRGB(52, 211, 153),
+		Gold = Color3.fromRGB(251, 191, 36),
+		Violet = Color3.fromRGB(192, 132, 252),
+		Text = Color3.fromRGB(255, 255, 255),
+		SubText = Color3.fromRGB(214, 224, 240),
+		Muted = Color3.fromRGB(168, 182, 206),
+		Danger = Color3.fromRGB(251, 113, 133),
+		FontTitle = Enum.Font.MontserratBold,
+		FontBold = Enum.Font.Ubuntu,
+		FontSemi = Enum.Font.Ubuntu,
+		FontMed = Enum.Font.Nunito,
+		FontReg = Enum.Font.Nunito,
+	}
+
+	local SECTION_ACCENTS = {
+		Color3.fromRGB(56, 189, 248),
+		Color3.fromRGB(251, 191, 36),
+		Color3.fromRGB(52, 211, 153),
+		Color3.fromRGB(192, 132, 252),
+		Color3.fromRGB(251, 113, 133),
+		Color3.fromRGB(96, 165, 250),
+	}
+
+	local function applyBrandGradient(inst, rot)
+		local g = Instance.new("UIGradient")
+		g.Rotation = rot or 0
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 189, 248)),
+			ColorSequenceKeypoint.new(0.36, Color3.fromRGB(192, 132, 252)),
+			ColorSequenceKeypoint.new(0.72, Color3.fromRGB(251, 113, 133)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(251, 191, 36)),
+		})
+		g.Parent = inst
+		return g
+	end
+
+	local TAB_META = {
+		["LocalPlayer"] = { label = "Nhân Vật", order = 1 },
+		["Status And Server"] = { label = "Trạng Thái & SV", order = 2 },
+		["Farming"] = { label = "Farm Chính", order = 3 },
+		["Stack Farming"] = { label = "Farm Kết Hợp", order = 4 },
+		["Farm Khác"] = { label = "Farm Khác", order = 5 },
+		["Sea Event"] = { label = "Sự Kiện Biển", order = 6 },
+		["Fruit and Raid, Dungeon"] = { label = "Trái & Raid", order = 7 },
+		["Get and Upgrade Items"] = { label = "Vật Phẩm", order = 8 },
+		["Upgrade Race"] = { label = "Nâng Cấp Tộc", order = 9 },
+		["Volcano Event"] = { label = "Sự Kiện Núi Lửa", order = 10 },
+		["Setting Farm"] = { label = "Cài Đặt Farm", order = 11 },
+		["Hold and Select Skill"] = { label = "Giữ & Chọn Chiêu", order = 12 },
+		["Shop"] = { label = "Cửa Hàng", order = 13 },
+		["PVP"] = { label = "PVP", order = 14 },
+		["ESP"] = { label = "ESP", order = 15 },
+		["Setting"] = { label = "Cài Đặt", order = 16 },
+	}
+
+	local function getGuiParent()
+		local function isUsable(cand)
+			return typeof(cand) == "Instance" and pcall(function() return cand:GetChildren() end)
 		end
-		if type(src) == "string" and #src > 1000 and not src:match("^%s*<") then
-			local compiled = loadstring(src)
-			if type(compiled) == "function" then
-				pcall(function()
-					if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("Banana Cat Hub") then
-						makefolder("Banana Cat Hub")
-					end
-					if type(writefile) == "function" then
-						writefile(_uiCachePath, src)
-					end
-				end)
-				return src, compiled
+		local okRoot, root = pcall(function()
+			return __BananaGetGuiRoot and __BananaGetGuiRoot()
+		end)
+		if okRoot and isUsable(root) then
+			return root
+		end
+		local okH, hui = pcall(function()
+			return type(gethui) == "function" and gethui()
+		end)
+		if okH and isUsable(hui) then
+			return hui
+		end
+		if isUsable(CoreGui) then
+			return CoreGui
+		end
+		local lp = Players.LocalPlayer
+		return lp and lp:FindFirstChild("PlayerGui")
+	end
+
+	local function mk(cls, props, parent)
+		local inst = Instance.new(cls)
+		if props then
+			for k, v in pairs(props) do
+				inst[k] = v
 			end
 		end
-		return nil, nil
-	end
-
-	if type(isfile) == "function" and type(readfile) == "function" then
-		local okHas, hasCache = pcall(isfile, _uiCachePath)
-		if okHas and hasCache then
-			local okR, raw = pcall(readfile, _uiCachePath)
-			if okR and type(raw) == "string" and #raw > 1000 and not raw:match("^%s*<") then
-				local compiled = loadstring(raw)
-				if type(compiled) == "function" then
-					_uiSrc = raw
-					_uiFn = compiled
-					_usedCache = true
-				end
-			end
+		if parent then
+			inst.Parent = parent
 		end
-	end
-	if not _uiFn then
-		_uiSrc, _uiFn = fetchFreshUi()
+		return inst
 	end
 
-	local function moveUiToHuiIfPossible()
-		pcall(function()
-			local hui = (type(gethui) == "function" and gethui()) or nil
-			local cg = game:GetService("CoreGui")
-			if typeof(hui) ~= "Instance" or hui == cg then
+	local function tween(obj, info, props)
+		local ok, tw = pcall(function()
+			local tObj = TweenService:Create(obj, info, props)
+			tObj:Play()
+			return tObj
+		end)
+		return ok and tw or nil
+	end
+
+	local function getViewport()
+		local cam = workspace.CurrentCamera
+		if cam and cam.ViewportSize.X > 100 then
+			return cam.ViewportSize
+		end
+		return Vector2.new(1280, 720)
+	end
+
+	local function computeBounds()
+		local vp = getViewport()
+		local maxW = math.max(300, vp.X - 24)
+		local maxHvp = math.max(220, vp.Y - 28)
+		local isCompact = vp.X <= 860 or vp.Y <= 520
+		if isCompact then
+			local w = math.clamp(math.floor(vp.X * 0.90), math.min(310, maxW), math.min(610, maxW))
+			local maxH = math.clamp(math.floor(vp.Y * 0.80), math.min(240, maxHvp), math.min(440, maxHvp))
+			local minH = math.min(240, maxH)
+			return w, minH, maxH, true, vp
+		end
+		local w = math.clamp(math.floor(vp.X * 0.48), math.min(540, maxW), math.min(760, maxW))
+		local maxH = math.clamp(math.floor(vp.Y * 0.65), math.min(360, maxHvp), math.min(560, maxHvp))
+		local minH = math.min(320, maxH)
+		return w, minH, maxH, false, vp
+	end
+
+	local function resolveMethodArg(selfOrArg, arg2)
+		if type(selfOrArg) == "table" and arg2 ~= nil then
+			return arg2
+		end
+		return selfOrArg
+	end
+
+	local function attachPillScrollbar(sf, isHoriz, host)
+		sf.ScrollBarThickness = 0
+		local track = mk("Frame", {
+			Name = isHoriz and "HorizPillTrack" or "VertPillTrack",
+			Position = isHoriz and UDim2.new(0, 12, 1, -5) or UDim2.new(1, -6, 0, 6),
+			Size = isHoriz and UDim2.new(1, -24, 0, 4) or UDim2.new(0, 4, 1, -12),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Visible = false,
+			ZIndex = 24,
+		}, host)
+		local thumb = mk("Frame", {
+			Name = "Thumb",
+			BackgroundColor3 = Color3.fromRGB(220, 228, 244),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 25,
+		}, track)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, thumb)
+
+		local hideToken = 0
+		local function syncThumb(reveal)
+			if not sf.Parent or not track.Parent then return end
+			if not sf.Visible or (host ~= sf.Parent and not host.Visible) then
+				track.Visible = false
 				return
 			end
-			for _, name in ipairs({ "Nousigi Hub GUI", "Nousigi Hub Notification", "Nousigi Hub Btn" }) do
-				local g = cg:FindFirstChild(name)
-				if g and g:IsA("ScreenGui") then
-					if name == "Nousigi Hub GUI" then
-						getgenv().__BananaMenuGui = g
+			local vis = isHoriz and sf.AbsoluteWindowSize.X or sf.AbsoluteWindowSize.Y
+			local total = isHoriz and math.max(sf.CanvasSize.X.Offset, sf.AbsoluteCanvasSize.X) or math.max(sf.CanvasSize.Y.Offset, sf.AbsoluteCanvasSize.Y)
+			local tLen = isHoriz and track.AbsoluteSize.X or track.AbsoluteSize.Y
+			if vis <= 0 or tLen < 8 or total <= vis + 3 then
+				track.Visible = false
+				return
+			end
+			track.Visible = true
+			local minLen = math.min(26, tLen)
+			local len = math.clamp(math.floor(tLen * math.clamp(vis / total, 0.1, 1)), minLen, tLen)
+			local maxC = math.max(1, total - vis)
+			local cPos = isHoriz and sf.CanvasPosition.X or sf.CanvasPosition.Y
+			local pos = math.floor((tLen - len) * math.clamp(cPos / maxC, 0, 1))
+			if isHoriz then
+				thumb.Size = UDim2.new(0, len, 1, 0)
+				thumb.Position = UDim2.new(0, pos, 0, 0)
+			else
+				thumb.Size = UDim2.new(1, 0, 0, len)
+				thumb.Position = UDim2.new(0, 0, 0, pos)
+			end
+			if reveal then
+				hideToken = hideToken + 1
+				local myTok = hideToken
+				tween(thumb, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					BackgroundTransparency = 0.25,
+				})
+				task.delay(0.95, function()
+					if thumb.Parent and hideToken == myTok then
+						tween(thumb, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							BackgroundTransparency = 1,
+						})
 					end
-					g.Parent = hui
-				end
+				end)
+			end
+		end
+
+		sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function() syncThumb(true) end)
+		sf:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() syncThumb(false) end)
+		sf:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function() syncThumb(false) end)
+		sf:GetPropertyChangedSignal("Visible"):Connect(function() syncThumb(false) end)
+		host:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() syncThumb(false) end)
+		sf.InputChanged:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseWheel or inp.UserInputType == Enum.UserInputType.Touch then
+				syncThumb(true)
+			end
+		end)
+		task.defer(function() syncThumb(false) end)
+		return syncThumb
+	end
+
+	local function makeSearchIcon(parent, col, z)
+		local wrap = mk("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			Size = UDim2.new(0, 15, 0, 15),
+			BackgroundTransparency = 1,
+			ZIndex = z or 3,
+		}, parent)
+		local ring = mk("Frame", {
+			Position = UDim2.new(0, 1, 0, 1),
+			Size = UDim2.new(0, 9, 0, 9),
+			BackgroundTransparency = 1,
+			ZIndex = z or 3,
+		}, wrap)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, ring)
+		mk("UIStroke", { Color = col, Thickness = 1.8 }, ring)
+		local stem = mk("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, 11, 0, 11),
+			Size = UDim2.new(0, 6, 0, 2),
+			Rotation = 45,
+			BackgroundColor3 = col,
+			BorderSizePixel = 0,
+			ZIndex = z or 3,
+		}, wrap)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, stem)
+		return wrap
+	end
+
+	local function makeXIcon(parent, col, z)
+		local wrap = mk("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			Size = UDim2.new(0, 12, 0, 12),
+			BackgroundTransparency = 1,
+			ZIndex = z or 3,
+		}, parent)
+		for _, rot in ipairs({ 45, -45 }) do
+			local bar = mk("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0.5, 0),
+				Size = UDim2.new(0, 11, 0, 2),
+				Rotation = rot,
+				BackgroundColor3 = col,
+				BorderSizePixel = 0,
+				ZIndex = z or 3,
+			}, wrap)
+			mk("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
+		end
+		return wrap
+	end
+
+	local function makeMinusIcon(parent, col, z)
+		local bar = mk("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			Size = UDim2.new(0, 11, 0, 2),
+			BackgroundColor3 = col,
+			BorderSizePixel = 0,
+			ZIndex = z or 3,
+		}, parent)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
+		return bar
+	end
+
+	local function makeChevronIcon(parent, col, z, pos)
+		local wrap = mk("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = pos or UDim2.new(1, 0, 0.5, 0),
+			Size = UDim2.new(0, 14, 0, 14),
+			BackgroundTransparency = 1,
+			ZIndex = z or 3,
+		}, parent)
+		local legL = mk("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, -2, 0.5, 0),
+			Size = UDim2.new(0, 6, 0, 2),
+			Rotation = 38,
+			BackgroundColor3 = col,
+			BorderSizePixel = 0,
+			ZIndex = z or 3,
+		}, wrap)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, legL)
+		local legR = mk("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 2, 0.5, 0),
+			Size = UDim2.new(0, 6, 0, 2),
+			Rotation = -38,
+			BackgroundColor3 = col,
+			BorderSizePixel = 0,
+			ZIndex = z or 3,
+		}, wrap)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, legR)
+		return {
+			wrap = wrap,
+			setOpen = function(open)
+				tween(wrap, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					Rotation = open and 180 or 0,
+				})
+			end,
+		}
+	end
+
+	function LIB.CreateNoti(cfg)
+		cfg = type(cfg) == "table" and cfg or {}
+		local title = tostring(cfg.Title or "Apple Dog Hub")
+		if title == "Banana Cat Hub" then
+			title = "Apple Dog Hub"
+		end
+		local desc = tostring(cfg.Desc or cfg.Description or "")
+		local duration = tonumber(cfg.ShowTime or cfg.Duration) or 4
+		task.spawn(function()
+			local parent = getGuiParent()
+			if not parent then return end
+			local gui = parent:FindFirstChild("AppleDogHub_Notification")
+			if not gui then
+				gui = mk("ScreenGui", {
+					Name = "AppleDogHub_Notification",
+					ResetOnSpawn = false,
+					IgnoreGuiInset = true,
+					DisplayOrder = 100020,
+				}, parent)
+				local stack = mk("Frame", {
+					Name = "Stack",
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.new(0.5, 0, 0, 58),
+					Size = UDim2.new(0, 340, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundTransparency = 1,
+				}, gui)
+				mk("UIListLayout", {
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					HorizontalAlignment = Enum.HorizontalAlignment.Center,
+					Padding = UDim.new(0, 6),
+				}, stack)
+			end
+			local stack = gui:FindFirstChild("Stack")
+			if not stack then return end
+			local card = mk("Frame", {
+				Size = UDim2.new(0, 180, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundColor3 = THEME.BG,
+				BackgroundTransparency = 0.05,
+				ClipsDescendants = true,
+			}, stack)
+			mk("UICorner", { CornerRadius = UDim.new(0, 18) }, card)
+			mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.25 }, card)
+			mk("UIPadding", {
+				PaddingTop = UDim.new(0, 9),
+				PaddingBottom = UDim.new(0, 9),
+				PaddingLeft = UDim.new(0, 14),
+				PaddingRight = UDim.new(0, 14),
+			}, card)
+			mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, card)
+			local nTitle = mk("TextLabel", {
+				Size = UDim2.new(1, 0, 0, 16),
+				BackgroundTransparency = 1,
+				Font = THEME.FontTitle,
+				Text = title,
+				TextSize = 12,
+				TextColor3 = THEME.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				LayoutOrder = 1,
+			}, card)
+			applyBrandGradient(nTitle)
+			if desc ~= "" then
+				mk("TextLabel", {
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundTransparency = 1,
+					Font = THEME.FontReg,
+					Text = desc,
+					TextSize = 12,
+					TextWrapped = true,
+					TextColor3 = THEME.Text,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					LayoutOrder = 2,
+				}, card)
+			end
+			tween(card, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Size = UDim2.new(0, 320, 0, 0),
+			})
+			task.wait(duration)
+			if card and card.Parent then
+				tween(card, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+					Size = UDim2.new(0, 140, 0, 0),
+					BackgroundTransparency = 1,
+				})
+				task.wait(0.22)
+				if card.Parent then card:Destroy() end
 			end
 		end)
 	end
 
-	local function callUiWithSafeRoot(fn, ...)
-		return __BananaCallWithCoreGui(function(...)
-			local r = table.pack(fn(...))
-			moveUiToHuiIfPossible()
-			return unpack(r, 1, r.n)
-		end, ...)
-	end
+	function LIB.CreateMain(cfg)
+		cfg = type(cfg) == "table" and cfg or {}
+		local subDesc = tostring(cfg.Desc or "Blox Fruit"):gsub("^%s*%-?%s*", ""):gsub("%s*$", "")
+		if subDesc == "" then subDesc = "Blox Fruit" end
 
-	local uiErrMsg = nil
-	if type(_uiFn) == "function" then
-		local okExec, uiRes = callUiWithSafeRoot(_uiFn)
-		if okExec and type(uiRes) == "table" and type(uiRes.CreateMain) == "function" then
-			A = uiRes
-		else
-			uiErrMsg = tostring(okExec and "UI lib returned invalid table" or uiRes)
-			if _usedCache then
-				local fSrc, fFn = fetchFreshUi()
-				if type(fFn) == "function" then
-					_uiSrc = fSrc
-					local okFresh, freshRes = callUiWithSafeRoot(fFn)
-					if okFresh and type(freshRes) == "table" and type(freshRes.CreateMain) == "function" then
-						A = freshRes
-						uiErrMsg = nil
-					else
-						uiErrMsg = tostring(okFresh and "UI lib returned invalid table" or freshRes)
+		local rootParent = getGuiParent()
+		if rootParent then
+			for _, oldName in ipairs({ "AppleDogHub_GUI", "Nousigi Hub GUI", "Nousigi Hub Btn" }) do
+				pcall(function()
+					local old = rootParent:FindFirstChild(oldName)
+					if old then old:Destroy() end
+				end)
+			end
+		end
+
+		local gui = mk("ScreenGui", {
+			Name = "AppleDogHub_GUI",
+			ResetOnSpawn = false,
+			IgnoreGuiInset = true,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			DisplayOrder = 100000,
+		})
+		local okPar = pcall(function() gui.Parent = rootParent end)
+		if not okPar or not gui.Parent then
+			local lp = Players.LocalPlayer
+			local pg = lp and lp:FindFirstChild("PlayerGui")
+			if pg then pcall(function() gui.Parent = pg end) end
+		end
+		getgenv().__BananaMenuGui = gui
+		if TopiTranslator and TopiTranslator.SetMenuLanguage then
+			local initLang = (Settings and (Settings["Menu Language"] == "English" or Settings["Menu Language"] == "Tiếng Việt"))
+				and Settings["Menu Language"]
+				or "Tiếng Việt"
+			TopiTranslator.SetMenuLanguage(initLang)
+		end
+
+		local initW, _, initMaxH, initCompact = computeBounds()
+		local initH = math.min(initMaxH, initCompact and 360 or 480)
+		local pillW, pillH = 194, 36
+
+		local shell = mk("Frame", {
+			Name = "Main",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 10 + math.floor(pillH * 0.5)),
+			Size = UDim2.new(0, pillW, 0, pillH),
+			BackgroundColor3 = THEME.BG,
+			BackgroundTransparency = 0.02,
+			ClipsDescendants = true,
+		}, gui)
+		local shellCorner = mk("UICorner", { CornerRadius = UDim.new(0, 18) }, shell)
+		local shellStroke = mk("UIStroke", { Color = THEME.Stroke, Thickness = 1.2, Transparency = 0.15 }, shell)
+
+		-- Collapsed Dynamic Island pill bar (fixed at top-center, non-draggable)
+		local islandBtn = mk("TextButton", {
+			Name = "IslandPill",
+			Size = UDim2.new(1, 0, 0, pillH),
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			Visible = false,
+			ZIndex = 12,
+		}, shell)
+		local islandDot = mk("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 14, 0.5, 0),
+			Size = UDim2.new(0, 8, 0, 8),
+			BackgroundColor3 = THEME.Green,
+			ZIndex = 13,
+		}, islandBtn)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, islandDot)
+		local islandTitle = mk("TextLabel", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 30, 0.5, 0),
+			Size = UDim2.new(1, -56, 1, 0),
+			BackgroundTransparency = 1,
+			Font = THEME.FontTitle,
+			Text = "Apple Dog Hub",
+			TextSize = 13,
+			TextColor3 = THEME.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 13,
+		}, islandBtn)
+		applyBrandGradient(islandTitle)
+		makeChevronIcon(islandBtn, THEME.Accent, 13, UDim2.new(1, -13, 0.5, 0))
+
+		-- Expanded container
+		local expandedWrap = mk("Frame", {
+			Name = "ExpandedWrap",
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+		}, shell)
+
+		-- Header (rounded top corners matching shell, no logo, vibrant gradient title)
+		local header = mk("Frame", {
+			Name = "Header",
+			Size = UDim2.new(1, 0, 0, 44),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+		}, expandedWrap)
+		local hdrTopBg = mk("Frame", {
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundColor3 = THEME.Header,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+		}, header)
+		mk("UICorner", { CornerRadius = UDim.new(0, 22) }, hdrTopBg)
+		mk("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, 0),
+			Size = UDim2.new(1, 0, 0, 22),
+			BackgroundColor3 = THEME.Header,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+		}, header)
+		mk("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, 0),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = THEME.Stroke,
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}, header)
+
+		local titleLbl = mk("TextLabel", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 16, 0.5, 0),
+			Size = UDim2.new(0, 0, 0, 24),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			Font = THEME.FontTitle,
+			Text = "Apple Dog Hub",
+			TextSize = 16,
+			TextColor3 = THEME.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 2,
+		}, header)
+		applyBrandGradient(titleLbl)
+
+		local gameTag = mk("TextLabel", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 144, 0.5, 0),
+			Size = UDim2.new(0, 0, 0, 20),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = THEME.Row,
+			Font = THEME.FontMed,
+			Text = " " .. subDesc .. " ",
+			TextSize = 11,
+			TextColor3 = THEME.Gold,
+			ZIndex = 2,
+		}, header)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, gameTag)
+		mk("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, gameTag)
+		local function syncHeaderTag()
+			local leftEdge = 24 + titleLbl.AbsoluteSize.X
+			local maxRight = header.AbsoluteSize.X - 96
+			if maxRight - leftEdge < 64 then
+				gameTag.Visible = false
+			else
+				gameTag.Visible = true
+				gameTag.Position = UDim2.new(0, leftEdge, 0.5, 0)
+			end
+		end
+		titleLbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncHeaderTag)
+		header:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncHeaderTag)
+
+		local searchToggleBtn = mk("TextButton", {
+			Name = "SearchBtn",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -48, 0.5, 0),
+			Size = UDim2.new(0, 30, 0, 28),
+			BackgroundColor3 = THEME.Row,
+			Text = "",
+			AutoButtonColor = false,
+			ZIndex = 2,
+		}, header)
+		mk("UICorner", { CornerRadius = UDim.new(0, 9) }, searchToggleBtn)
+		local searchBtnStroke = mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.45 }, searchToggleBtn)
+		makeSearchIcon(searchToggleBtn, THEME.Text, 3)
+
+		local collapseBtn = mk("TextButton", {
+			Name = "CollapseBtn",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0),
+			Size = UDim2.new(0, 30, 0, 28),
+			BackgroundColor3 = THEME.Row,
+			Text = "",
+			AutoButtonColor = false,
+			ZIndex = 2,
+		}, header)
+		mk("UICorner", { CornerRadius = UDim.new(0, 9) }, collapseBtn)
+		mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.45 }, collapseBtn)
+		makeMinusIcon(collapseBtn, THEME.SubText, 3)
+
+		-- Search Bar (collapsible Dynamic Island inline search)
+		local searchWrap = mk("Frame", {
+			Name = "SearchWrap",
+			Position = UDim2.new(0, 0, 0, 44),
+			Size = UDim2.new(1, 0, 0, 0),
+			BackgroundColor3 = THEME.Header,
+			ClipsDescendants = true,
+			BorderSizePixel = 0,
+		}, expandedWrap)
+		local searchInner = mk("Frame", {
+			Position = UDim2.new(0, 12, 0, 4),
+			Size = UDim2.new(1, -24, 0, 30),
+			BackgroundColor3 = THEME.Row,
+		}, searchWrap)
+		mk("UICorner", { CornerRadius = UDim.new(0, 10) }, searchInner)
+		mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.35 }, searchInner)
+		local searchBox = mk("TextBox", {
+			Position = UDim2.new(0, 10, 0, 0),
+			Size = UDim2.new(1, -38, 1, 0),
+			BackgroundTransparency = 1,
+			Font = THEME.FontReg,
+			Text = "",
+			PlaceholderText = "Tìm chức năng ở tất cả các tab...",
+			PlaceholderColor3 = THEME.Muted,
+			TextSize = 12,
+			TextColor3 = THEME.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ClearTextOnFocus = false,
+		}, searchInner)
+		local clearSearchBtn = mk("TextButton", {
+			Name = "ClearSearchBtn",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -5, 0.5, 0),
+			Size = UDim2.new(0, 22, 0, 22),
+			BackgroundColor3 = THEME.Card,
+			Text = "",
+			AutoButtonColor = false,
+			Visible = true,
+			ZIndex = 3,
+		}, searchInner)
+		mk("UICorner", { CornerRadius = UDim.new(1, 0) }, clearSearchBtn)
+		makeXIcon(clearSearchBtn, THEME.SubText, 4)
+
+		-- Top Horizontal Scrollable Tab Strip
+		local tabBarWrap = mk("Frame", {
+			Name = "TabBarWrap",
+			Position = UDim2.new(0, 0, 0, 44),
+			Size = UDim2.new(1, 0, 0, 42),
+			BackgroundColor3 = THEME.Header,
+			BorderSizePixel = 0,
+		}, expandedWrap)
+		mk("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, 0),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = THEME.Stroke,
+			BackgroundTransparency = 0.45,
+			BorderSizePixel = 0,
+		}, tabBarWrap)
+
+		local tabScroll = mk("ScrollingFrame", {
+			Name = "TabScroll",
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ScrollingDirection = Enum.ScrollingDirection.X,
+			AutomaticCanvasSize = Enum.AutomaticSize.None,
+			CanvasSize = UDim2.new(0, 0, 0, 0),
+			ScrollBarThickness = 0,
+			ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+		}, tabBarWrap)
+		mk("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+			PaddingTop = UDim.new(0, 5),
+			PaddingBottom = UDim.new(0, 7),
+		}, tabScroll)
+		local tabListLayout = mk("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 6),
+		}, tabScroll)
+		tabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+			tabScroll.CanvasSize = UDim2.new(0, tabListLayout.AbsoluteContentSize.X + 20, 0, 0)
+		end)
+		attachPillScrollbar(tabScroll, true, tabBarWrap)
+
+		local bodyHolder = mk("Frame", {
+			Name = "BodyHolder",
+			Position = UDim2.new(0, 0, 0, 86),
+			Size = UDim2.new(1, 0, 1, -86),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+		}, expandedWrap)
+
+		local searchScroll = mk("ScrollingFrame", {
+			Name = "SearchResults",
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			CanvasSize = UDim2.new(0, 0, 0, 0),
+			ScrollBarThickness = 0,
+			Visible = false,
+		}, bodyHolder)
+		mk("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 12),
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 14),
+		}, searchScroll)
+		mk("UIListLayout", {
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}, searchScroll)
+		attachPillScrollbar(searchScroll, false, bodyHolder)
+
+		local resizeGrip = mk("TextButton", {
+			Name = "ResizeGrip",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -4, 1, -4),
+			Size = UDim2.new(0, 18, 0, 18),
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			ZIndex = 15,
+		}, expandedWrap)
+		do
+			local l1 = mk("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 1, 0.5, 1),
+				Size = UDim2.new(0, 10, 0, 2),
+				Rotation = -45,
+				BackgroundColor3 = THEME.Muted,
+				BorderSizePixel = 0,
+				ZIndex = 15,
+			}, resizeGrip)
+			mk("UICorner", { CornerRadius = UDim.new(1, 0) }, l1)
+			local l2 = mk("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 4, 0.5, 4),
+				Size = UDim2.new(0, 5, 0, 2),
+				Rotation = -45,
+				BackgroundColor3 = THEME.Muted,
+				BorderSizePixel = 0,
+				ZIndex = 15,
+			}, resizeGrip)
+			mk("UICorner", { CornerRadius = UDim.new(1, 0) }, l2)
+		end
+
+		local state = {
+			expanded = true,
+			searchOpen = false,
+			manualSize = false,
+			winW = initW,
+			winH = initH,
+			userOffX = 0,
+			userOffY = 0,
+			pages = {},
+			activePage = nil,
+			controls = {},
+			bindings = {},
+			activeToggleCount = 0,
+		}
+
+		local function clampPosAndSize(ox, oy, w, h)
+			local vp = getViewport()
+			local maxW = math.max(300, vp.X - 24)
+			local maxH = math.max(220, vp.Y - 28)
+			local cw = math.clamp(w, math.min(310, maxW), maxW)
+			local ch = math.clamp(h, math.min(230, maxH), maxH)
+			local limX = math.max(0, (vp.X * 0.5) - (cw * 0.5) - 8)
+			local limY = math.max(0, (vp.Y * 0.5) - (ch * 0.5) - 8)
+			return math.clamp(ox or 0, -limX, limX), math.clamp(oy or 0, -limY, limY), cw, ch
+		end
+
+		local function updateTopLayout()
+			local sh = state.searchOpen and 38 or 0
+			tween(searchWrap, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+				Size = UDim2.new(1, 0, 0, sh),
+			})
+			tween(tabBarWrap, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+				Position = UDim2.new(0, 0, 0, 44 + sh),
+			})
+			tween(bodyHolder, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+				Position = UDim2.new(0, 0, 0, 86 + sh),
+				Size = UDim2.new(1, 0, 1, -(86 + sh)),
+			})
+		end
+
+		local function fitWindowToActiveTab()
+			if not state.expanded then return end
+			local w, minH, maxH = computeBounds()
+			local targetW = state.manualSize and state.winW or w
+			local targetH = state.winH
+			if not state.manualSize then
+				local ap = state.activePage
+				if ap and ap.layout and not state.searchOpen then
+					local overhead = 98 + (state.searchOpen and 38 or 0)
+					local want = ap.layout.AbsoluteContentSize.Y + overhead
+					targetH = math.clamp(want, minH, maxH)
+				else
+					targetH = math.clamp(state.winH, minH, maxH)
+				end
+			end
+			local cx, cy, cw, ch = clampPosAndSize(state.userOffX, state.userOffY, targetW, targetH)
+			state.userOffX, state.userOffY, state.winW, state.winH = cx, cy, cw, ch
+			tween(shell, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+				Size = UDim2.new(0, cw, 0, ch),
+				Position = UDim2.new(0.5, cx, 0.5, cy),
+			})
+		end
+
+		local function setExpanded(wantExpanded, animate)
+			state.expanded = wantExpanded and true or false
+			if state.expanded then
+				islandBtn.Visible = false
+				expandedWrap.Visible = true
+				local w, minH, maxH = computeBounds()
+				local tw = state.manualSize and state.winW or w
+				local th = state.manualSize and state.winH or math.clamp(state.winH, minH, maxH)
+				local cx, cy, cw, ch = clampPosAndSize(state.userOffX, state.userOffY, tw, th)
+				state.userOffX, state.userOffY, state.winW, state.winH = cx, cy, cw, ch
+				if animate == false then
+					shell.Size = UDim2.new(0, cw, 0, ch)
+					shell.Position = UDim2.new(0.5, cx, 0.5, cy)
+					shellCorner.CornerRadius = UDim.new(0, 22)
+				else
+					tween(shell, TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+						Size = UDim2.new(0, cw, 0, ch),
+						Position = UDim2.new(0.5, cx, 0.5, cy),
+					})
+					tween(shellCorner, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+						CornerRadius = UDim.new(0, 22),
+					})
+					task.defer(fitWindowToActiveTab)
+				end
+			else
+				expandedWrap.Visible = false
+				islandBtn.Visible = true
+				tween(shell, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					Size = UDim2.new(0, pillW, 0, pillH),
+					Position = UDim2.new(0.5, 0, 0, 10 + math.floor(pillH * 0.5)),
+				})
+				tween(shellCorner, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					CornerRadius = UDim.new(0, 18),
+				})
+			end
+		end
+
+		getgenv().__AppleDogToggleIsland = function()
+			setExpanded(not state.expanded, true)
+		end
+
+		-- Expand smoothly right on launch like iPhone Dynamic Island
+		task.defer(function()
+			setExpanded(true, true)
+		end)
+
+		-- Horizontal drag-to-scroll on top tab bar (multitouch-safe for Delta Mobile)
+		do
+			local tabDragInp = nil
+			local tabDragMoved = false
+			local tabDragStartX = 0
+			local tabStartCanvasX = 0
+			tabScroll.InputBegan:Connect(function(inp)
+				if not tabDragInp and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+					tabDragInp = inp
+					tabDragMoved = false
+					tabDragStartX = inp.Position.X
+					tabStartCanvasX = tabScroll.CanvasPosition.X
+				end
+			end)
+			UIS.InputChanged:Connect(function(inp)
+				if tabDragInp and (inp == tabDragInp or inp.UserInputType == Enum.UserInputType.MouseMovement) then
+					local dx = inp.Position.X - tabDragStartX
+					if math.abs(dx) > 6 then
+						tabDragMoved = true
 					end
+					if tabDragMoved then
+						local maxX = math.max(0, tabScroll.CanvasSize.X.Offset - tabScroll.AbsoluteWindowSize.X)
+						tabScroll.CanvasPosition = Vector2.new(math.clamp(tabStartCanvasX - dx, 0, maxX), 0)
+					end
+				elseif inp.UserInputType == Enum.UserInputType.MouseWheel then
+					local mp = inp.Position
+					local ap = tabBarWrap.AbsolutePosition
+					local as = tabBarWrap.AbsoluteSize
+					if mp.X >= ap.X and mp.X <= ap.X + as.X and mp.Y >= ap.Y and mp.Y <= ap.Y + as.Y then
+						local maxX = math.max(0, tabScroll.CanvasSize.X.Offset - tabScroll.AbsoluteWindowSize.X)
+						tabScroll.CanvasPosition = Vector2.new(math.clamp(tabScroll.CanvasPosition.X - inp.Position.Z * 55, 0, maxX), 0)
+					end
+				end
+			end)
+			UIS.InputEnded:Connect(function(inp)
+				if tabDragInp and (inp == tabDragInp or inp.UserInputType == Enum.UserInputType.MouseButton1) then
+					tabDragInp = nil
+					state._lastTabDragWasScroll = tabDragMoved
+				end
+			end)
+		end
+
+		-- Movable Header + Natural 1:1 Corner Resize + Always-Fit Viewport Guard (Mouse & Touch)
+		do
+			local hdrDragInp = nil
+			local dragStart = Vector2.zero
+			local startOffX, startOffY = 0, 0
+			local lastHdrTap = 0
+
+			local resizeInp = nil
+			local resizeStart = Vector2.zero
+			local resizeStartSize = Vector2.zero
+			local rStartOffX, rStartOffY = 0, 0
+
+			islandBtn.Activated:Connect(function()
+				if not state.expanded then
+					setExpanded(true, true)
+				end
+			end)
+
+			local function isHeaderBtnHit(px, py)
+				for _, btn in ipairs({ searchToggleBtn, collapseBtn }) do
+					local ap, as = btn.AbsolutePosition, btn.AbsoluteSize
+					if px >= ap.X and px <= ap.X + as.X and py >= ap.Y and py <= ap.Y + as.Y then
+						return true
+					end
+				end
+				return false
+			end
+
+			header.InputBegan:Connect(function(inp)
+				if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then
+					return
+				end
+				if isHeaderBtnHit(inp.Position.X, inp.Position.Y) then
+					return
+				end
+				local now = os.clock()
+				if now - lastHdrTap < 0.32 then
+					lastHdrTap = 0
+					state.manualSize = false
+					state.userOffX, state.userOffY = 0, 0
+					fitWindowToActiveTab()
+					return
+				end
+				lastHdrTap = now
+				hdrDragInp = inp
+				dragStart = Vector2.new(inp.Position.X, inp.Position.Y)
+				startOffX, startOffY = state.userOffX, state.userOffY
+			end)
+
+			resizeGrip.InputBegan:Connect(function(inp)
+				if not resizeInp and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+					resizeInp = inp
+					state.manualSize = true
+					resizeStart = Vector2.new(inp.Position.X, inp.Position.Y)
+					resizeStartSize = shell.AbsoluteSize
+					rStartOffX, rStartOffY = state.userOffX, state.userOffY
+				end
+			end)
+
+			UIS.InputChanged:Connect(function(inp)
+				if hdrDragInp and (inp == hdrDragInp or inp.UserInputType == Enum.UserInputType.MouseMovement) then
+					local d = Vector2.new(inp.Position.X, inp.Position.Y) - dragStart
+					local cx, cy = clampPosAndSize(startOffX + d.X, startOffY + d.Y, state.winW, state.winH)
+					state.userOffX, state.userOffY = cx, cy
+					shell.Position = UDim2.new(0.5, cx, 0.5, cy)
+				elseif resizeInp and (inp == resizeInp or inp.UserInputType == Enum.UserInputType.MouseMovement) then
+					local d = Vector2.new(inp.Position.X, inp.Position.Y) - resizeStart
+					local vp = getViewport()
+					local maxW = math.max(300, vp.X - 24)
+					local maxH = math.max(220, vp.Y - 28)
+					local nw = math.clamp(resizeStartSize.X + d.X, math.min(310, maxW), maxW)
+					local nh = math.clamp(resizeStartSize.Y + d.Y, math.min(230, maxH), maxH)
+					local cx, cy, cw, ch = clampPosAndSize(rStartOffX + (nw - resizeStartSize.X) * 0.5, rStartOffY + (nh - resizeStartSize.Y) * 0.5, nw, nh)
+					state.winW, state.winH, state.userOffX, state.userOffY = cw, ch, cx, cy
+					shell.Size = UDim2.new(0, cw, 0, ch)
+					shell.Position = UDim2.new(0.5, cx, 0.5, cy)
+				end
+			end)
+			UIS.InputEnded:Connect(function(inp)
+				if hdrDragInp and (inp == hdrDragInp or inp.UserInputType == Enum.UserInputType.MouseButton1) then
+					hdrDragInp = nil
+				end
+				if resizeInp and (inp == resizeInp or inp.UserInputType == Enum.UserInputType.MouseButton1) then
+					resizeInp = nil
+				end
+			end)
+		end
+
+		collapseBtn.Activated:Connect(function()
+			setExpanded(false, true)
+		end)
+
+		local cam = workspace.CurrentCamera
+		if cam then
+			cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+				state.manualSize = false
+				fitWindowToActiveTab()
+			end)
+		end
+
+		local function selectPage(pageObj)
+			if state._lastTabDragWasScroll then
+				state._lastTabDragWasScroll = false
+				return
+			end
+			if state.searchOpen and searchBox.Text ~= "" then
+				searchBox.Text = ""
+			end
+			local prev = state.activePage
+			if prev == pageObj then return end
+			local dir = 1
+			if prev and pageObj.order < prev.order then
+				dir = -1
+			end
+			state.activePage = pageObj
+			for _, pg in ipairs(state.pages) do
+				local isMe = (pg == pageObj)
+				if isMe then
+					pg.scroll.Visible = true
+					pg.scroll.Position = UDim2.new(0, dir * 22, 0, 0)
+					tween(pg.scroll, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+						Position = UDim2.new(0, 0, 0, 0),
+					})
+					tween(pg.tabBtn, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+						BackgroundColor3 = Color3.fromRGB(37, 99, 235),
+						TextColor3 = Color3.fromRGB(255, 255, 255),
+					})
+					pg.tabStroke.Color = THEME.Accent
+					pg.tabStroke.Transparency = 0
+				else
+					pg.scroll.Visible = false
+					tween(pg.tabBtn, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+						BackgroundColor3 = THEME.Row,
+						TextColor3 = THEME.SubText,
+					})
+					pg.tabStroke.Color = THEME.Stroke
+					pg.tabStroke.Transparency = 0.35
+				end
+			end
+			-- Auto center selected tab smoothly in horizontal strip
+			task.defer(function()
+				local btnLeft = pageObj.tabBtn.AbsolutePosition.X - tabScroll.AbsolutePosition.X + tabScroll.CanvasPosition.X
+				local targetX = btnLeft - (tabScroll.AbsoluteWindowSize.X * 0.5) + (pageObj.tabBtn.AbsoluteSize.X * 0.5)
+				local maxX = math.max(0, tabScroll.CanvasSize.X.Offset - tabScroll.AbsoluteWindowSize.X)
+				tween(tabScroll, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					CanvasPosition = Vector2.new(math.clamp(targetX, 0, maxX), 0),
+				})
+				fitWindowToActiveTab()
+			end)
+		end
+
+		-- Global Search (supports Vietnamese with & without diacritics, plus bilingual EN/VI lookup)
+		local function refreshSearchResults(query)
+			local q = tostring(query or ""):match("^%s*(.-)%s*$")
+			clearSearchBtn.Visible = true
+			for _, c in ipairs(searchScroll:GetChildren()) do
+				if c:IsA("GuiObject") then c:Destroy() end
+			end
+			if q == "" then
+				searchScroll.Visible = false
+				if state.activePage then
+					state.activePage.scroll.Visible = true
+				end
+				return
+			end
+			if state.activePage then
+				state.activePage.scroll.Visible = false
+			end
+			searchScroll.Visible = true
+			local count = 0
+			local matchFn = (__BananaText and __BananaText.match) or function(h, s) return string.find(string.lower(h), string.lower(s), 1, true) ~= nil end
+			for _, rec in ipairs(state.controls) do
+				local hay = rec.searchHay or ((rec.title or "") .. " " .. (rec.section or "") .. " " .. (rec.pageDisplay or ""))
+				if matchFn(hay, q) then
+					count = count + 1
+					if count > 45 then break end
+					local isTgl = (rec.kind == "toggle" and rec.getState and rec.setState)
+					local item = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Card,
+						LayoutOrder = count,
+					}, searchScroll)
+					mk("UICorner", { CornerRadius = UDim.new(0, 12) }, item)
+					local itemStroke = mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.4 }, item)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 8),
+						PaddingBottom = UDim.new(0, 8),
+						PaddingLeft = UDim.new(0, 12),
+						PaddingRight = UDim.new(0, 12),
+					}, item)
+					local leftCol = mk("Frame", {
+						Size = UDim2.new(1, isTgl and -54 or -92, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+					}, item)
+					mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, leftCol)
+					mk("TextLabel", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontMed,
+						Text = tostring(rec.pageDisplay) .. "  >  " .. tostring(rec.section),
+						TextSize = 10,
+						TextWrapped = true,
+						TextColor3 = THEME.Gold,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						LayoutOrder = 1,
+					}, leftCol)
+					local titleResLbl = mk("TextLabel", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = tostring(rec.title),
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						LayoutOrder = 2,
+					}, leftCol)
+					if isTgl then
+						local swBtn = mk("TextButton", {
+							Name = "SearchTogglePill",
+							AnchorPoint = Vector2.new(1, 0.5),
+							Position = UDim2.new(1, 0, 0.5, 0),
+							Size = UDim2.new(0, 42, 0, 22),
+							BackgroundColor3 = THEME.Row,
+							Text = "",
+							AutoButtonColor = false,
+						}, item)
+						mk("UICorner", { CornerRadius = UDim.new(1, 0) }, swBtn)
+						local knob = mk("Frame", {
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = UDim2.new(0, 2, 0.5, 0),
+							Size = UDim2.new(0, 18, 0, 18),
+							BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+						}, swBtn)
+						mk("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+						local function syncSearchPill(anim)
+							local on = rec.getState() == true
+							titleResLbl.TextColor3 = on and Color3.fromRGB(167, 243, 208) or THEME.Text
+							itemStroke.Color = on and THEME.Green or THEME.Stroke
+							itemStroke.Transparency = on and 0.35 or 0.4
+							if anim then
+								tween(swBtn, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+									BackgroundColor3 = on and THEME.Green or THEME.Row,
+								})
+								tween(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+									Position = on and UDim2.new(1, -20, 0.5, 0) or UDim2.new(0, 2, 0.5, 0),
+								})
+							else
+								swBtn.BackgroundColor3 = on and THEME.Green or THEME.Row
+								knob.Position = on and UDim2.new(1, -20, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+							end
+						end
+						syncSearchPill(false)
+						swBtn.Activated:Connect(function()
+							rec.setState(not rec.getState())
+							syncSearchPill(true)
+						end)
+					else
+						local actionBtn = mk("TextButton", {
+							AnchorPoint = Vector2.new(1, 0.5),
+							Position = UDim2.new(1, 0, 0.5, 0),
+							Size = UDim2.new(0, 82, 0, 26),
+							BackgroundColor3 = THEME.Row,
+							Font = THEME.FontSemi,
+							TextSize = 11,
+							TextColor3 = THEME.Text,
+							AutoButtonColor = false,
+						}, item)
+						mk("UICorner", { CornerRadius = UDim.new(1, 0) }, actionBtn)
+						if rec.kind == "button" and rec.activate then
+							actionBtn.Text = "Chạy"
+							actionBtn.Activated:Connect(function()
+								rec.activate()
+							end)
+						else
+							actionBtn.Text = "Mở Tab"
+							actionBtn.Activated:Connect(function()
+								searchBox.Text = ""
+								state.searchOpen = false
+								updateTopLayout()
+								tween(searchToggleBtn, TweenInfo.new(0.15), { BackgroundColor3 = THEME.Row })
+								searchBtnStroke.Color = THEME.Stroke
+								selectPage(rec.pageObj)
+							end)
+						end
+					end
+				end
+			end
+			if count == 0 then
+				mk("TextLabel", {
+					Size = UDim2.new(1, 0, 0, 42),
+					BackgroundTransparency = 1,
+					Font = THEME.FontMed,
+					Text = "Không tìm thấy chức năng phù hợp.",
+					TextSize = 12,
+					TextColor3 = THEME.Muted,
+				}, searchScroll)
+			end
+		end
+
+		if TopiTranslator then
+			TopiTranslator._onChange = function()
+				if state.searchOpen and searchBox.Text ~= "" then
+					refreshSearchResults(searchBox.Text)
 				end
 			end
 		end
-	else
-		uiErrMsg = "Khong tai/compile duoc UI lib (zzzz.lua) - kiem tra mang hoac cache"
-	end
 
-	if A and _usedCache then
-		task.spawn(function()
-			local fresh = __BananaHttpGet and __BananaHttpGet(_uiUrl, 2)
-			if type(fresh) == "string" and #fresh > 1000 and not fresh:match("^%s*<") and fresh ~= _uiSrc then
-				local okC = loadstring(fresh)
-				if type(okC) == "function" then
-					pcall(function()
-						if type(writefile) == "function" then
-							writefile(_uiCachePath, fresh)
-						end
-					end)
+		local function setSearchOpen(wantOpen)
+			state.searchOpen = wantOpen and true or false
+			updateTopLayout()
+			tween(searchToggleBtn, TweenInfo.new(0.16), {
+				BackgroundColor3 = state.searchOpen and THEME.AccentSoft or THEME.Row,
+			})
+			searchBtnStroke.Color = state.searchOpen and THEME.Accent or THEME.Stroke
+			if state.searchOpen then
+				searchBox:CaptureFocus()
+			else
+				searchBox.Text = ""
+				refreshSearchResults("")
+			end
+			task.defer(fitWindowToActiveTab)
+		end
+
+		searchToggleBtn.Activated:Connect(function()
+			setSearchOpen(not state.searchOpen)
+		end)
+		clearSearchBtn.Activated:Connect(function()
+			setSearchOpen(false)
+		end)
+		searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+			refreshSearchResults(searchBox.Text)
+		end)
+
+		UIS.InputBegan:Connect(function(inp, gpe)
+			if gpe then return end
+			for _, b in ipairs(state.bindings) do
+				if b.key and inp.KeyCode == b.key and type(b.cb) == "function" then
+					task.spawn(b.cb)
 				end
 			end
 		end)
+
+		local MAIN = {}
+		function MAIN.CreatePage(pCfg)
+			pCfg = type(pCfg) == "table" and pCfg or {}
+			local rawName = tostring(pCfg.Page_Name or pCfg.Page_Title or "Tab")
+			local meta = TAB_META[rawName]
+			local displayLabel = meta and meta.label or rawName
+			local tabOrder = meta and meta.order or (100 + #state.pages)
+
+			local tabBtn = mk("TextButton", {
+				Name = "Tab_" .. rawName,
+				Size = UDim2.new(0, 0, 0, 28),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundColor3 = THEME.Row,
+				Font = THEME.FontSemi,
+				Text = displayLabel,
+				TextSize = 12,
+				TextColor3 = THEME.SubText,
+				AutoButtonColor = false,
+				LayoutOrder = tabOrder,
+			}, tabScroll)
+			mk("UICorner", { CornerRadius = UDim.new(1, 0) }, tabBtn)
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, tabBtn)
+			local tabStroke = mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.45 }, tabBtn)
+
+			local pageScroll = mk("ScrollingFrame", {
+				Name = "Page_" .. rawName,
+				Size = UDim2.new(1, 0, 1, 0),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				AutomaticCanvasSize = Enum.AutomaticSize.Y,
+				CanvasSize = UDim2.new(0, 0, 0, 0),
+				ScrollBarThickness = 0,
+				Visible = false,
+			}, bodyHolder)
+			mk("UIPadding", {
+				PaddingLeft = UDim.new(0, 10),
+				PaddingRight = UDim.new(0, 12),
+				PaddingTop = UDim.new(0, 8),
+				PaddingBottom = UDim.new(0, 14),
+			}, pageScroll)
+			local pageLayout = mk("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 10),
+			}, pageScroll)
+			attachPillScrollbar(pageScroll, false, bodyHolder)
+
+			local pageObj = {
+				name = rawName,
+				display = displayLabel,
+				order = tabOrder,
+				tabBtn = tabBtn,
+				tabStroke = tabStroke,
+				scroll = pageScroll,
+				layout = pageLayout,
+				secCount = 0,
+			}
+			table.insert(state.pages, pageObj)
+
+			tabBtn.Activated:Connect(function()
+				selectPage(pageObj)
+			end)
+			if rawName == "LocalPlayer" or not state.activePage then
+				selectPage(pageObj)
+			end
+
+			local PAGE = {}
+			function PAGE.CreateSection(secTitle)
+				secTitle = tostring(secTitle or "Section")
+				pageObj.secCount = pageObj.secCount + 1
+				local secFrame = mk("Frame", {
+					Name = "Section_" .. secTitle,
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundColor3 = THEME.Card,
+					LayoutOrder = pageObj.secCount,
+				}, pageScroll)
+				mk("UICorner", { CornerRadius = UDim.new(0, 14) }, secFrame)
+				mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.45 }, secFrame)
+				mk("UIPadding", {
+					PaddingTop = UDim.new(0, 10),
+					PaddingBottom = UDim.new(0, 10),
+					PaddingLeft = UDim.new(0, 10),
+					PaddingRight = UDim.new(0, 10),
+				}, secFrame)
+				mk("UIListLayout", {
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 6),
+				}, secFrame)
+				local secAccent = SECTION_ACCENTS[((pageObj.secCount - 1) % #SECTION_ACCENTS) + 1]
+				local upFn = (__BananaText and __BananaText.upper) or string.upper
+				mk("TextLabel", {
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundTransparency = 1,
+					Font = THEME.FontTitle,
+					Text = upFn(secTitle),
+					TextSize = 11,
+					TextWrapped = true,
+					TextColor3 = secAccent,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					LayoutOrder = 0,
+				}, secFrame)
+
+				local itemIdx = 0
+				local function nextOrder()
+					itemIdx = itemIdx + 1
+					return itemIdx
+				end
+
+				local function registerOption(title, rec)
+					rec.title = title
+					rec.section = secTitle
+					rec.pageDisplay = displayLabel
+					rec.pageObj = pageObj
+					local pairFn = TopiTranslator and TopiTranslator.GetPairTexts
+					if pairFn then
+						rec.searchHay = pairFn(title) .. " " .. pairFn(secTitle) .. " " .. pairFn(displayLabel) .. " " .. pairFn(rec.desc or "")
+					else
+						rec.searchHay = tostring(title) .. " " .. tostring(secTitle) .. " " .. tostring(displayLabel) .. " " .. tostring(rec.desc or "")
+					end
+					table.insert(state.controls, rec)
+					LIB.Options[title] = rec.optEntry
+				end
+
+				local SEC = {}
+
+				function SEC.CreateLabel(lCfg)
+					lCfg = type(lCfg) == "table" and lCfg or { Title = tostring(lCfg) }
+					local txt = tostring(lCfg.Title or "")
+					local row = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, row)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 7),
+						PaddingBottom = UDim.new(0, 7),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, row)
+					local lbl = mk("TextLabel", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontMed,
+						Text = txt,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = Color3.fromRGB(186, 230, 253),
+						TextXAlignment = Enum.TextXAlignment.Left,
+					}, row)
+					local ctrl = {}
+					function ctrl.SetText(a1, a2)
+						local v = resolveMethodArg(a1, a2)
+						lbl.Text = tostring(v or "")
+					end
+					ctrl.Set = ctrl.SetText
+					ctrl.SetTitle = ctrl.SetText
+					function ctrl.GetText() return lbl.Text end
+					registerOption(txt, {
+						kind = "label",
+						optEntry = {
+							type = "textlabel",
+							text = txt,
+							Page_Name = rawName,
+							Section_Name = secTitle,
+							FunctionCreate = ctrl,
+						},
+					})
+					return ctrl
+				end
+
+				function SEC.CreateButton(bCfg, cb)
+					bCfg = type(bCfg) == "table" and bCfg or {}
+					local title = tostring(bCfg.Title or "Button")
+					local row = mk("TextButton", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						Text = "",
+						AutoButtonColor = false,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, row)
+					local st = mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.55 }, row)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 8),
+						PaddingBottom = UDim.new(0, 8),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, row)
+					local tLbl = mk("TextLabel", {
+						Size = UDim2.new(1, -24, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = title,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+					}, row)
+					mk("TextLabel", {
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
+						Size = UDim2.new(0, 18, 0, 18),
+						BackgroundTransparency = 1,
+						Font = THEME.FontBold,
+						Text = ">",
+						TextSize = 14,
+						TextColor3 = THEME.Accent,
+					}, row)
+					local function trigger()
+						tween(row, TweenInfo.new(0.1), { BackgroundColor3 = THEME.AccentSoft })
+						st.Color = THEME.Accent
+						task.delay(0.12, function()
+							if row.Parent then
+								tween(row, TweenInfo.new(0.18), { BackgroundColor3 = THEME.Row })
+								st.Color = THEME.Stroke
+							end
+						end)
+						if type(cb) == "function" then
+							task.spawn(cb)
+						end
+					end
+					row.Activated:Connect(trigger)
+					local ctrl = {
+						SetTitle = function(a1, a2)
+							tLbl.Text = tostring(resolveMethodArg(a1, a2) or "")
+						end,
+					}
+					registerOption(title, {
+						kind = "button",
+						activate = trigger,
+						optEntry = {
+							type = "button",
+							Page_Name = rawName,
+							Section_Name = secTitle,
+							FunctionCreate = ctrl,
+						},
+					})
+					return ctrl
+				end
+
+				function SEC.CreateToggle(tCfg, cb)
+					tCfg = type(tCfg) == "table" and tCfg or {}
+					local title = tostring(tCfg.Title or "Toggle")
+					local desc = tCfg.Desc and tostring(tCfg.Desc) or nil
+					local val = tCfg.Default == true
+
+					local row = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, row)
+					local st = mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.55 }, row)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 8),
+						PaddingBottom = UDim.new(0, 8),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, row)
+
+					local tLbl = mk("TextLabel", {
+						Position = UDim2.new(0, 0, 0, 0),
+						Size = UDim2.new(1, -54, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = title,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+					}, row)
+					if desc and desc ~= "" then
+						local dLbl = mk("TextLabel", {
+							Position = UDim2.new(0, 0, 0, 18),
+							Size = UDim2.new(1, -54, 0, 0),
+							AutomaticSize = Enum.AutomaticSize.Y,
+							BackgroundTransparency = 1,
+							Font = THEME.FontReg,
+							Text = desc,
+							TextSize = 10,
+							TextWrapped = true,
+							TextColor3 = THEME.Muted,
+							TextXAlignment = Enum.TextXAlignment.Left,
+						}, row)
+						tLbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+							dLbl.Position = UDim2.new(0, 0, 0, tLbl.AbsoluteSize.Y + 2)
+						end)
+						task.defer(function()
+							if tLbl.Parent and dLbl.Parent then
+								dLbl.Position = UDim2.new(0, 0, 0, tLbl.AbsoluteSize.Y + 2)
+							end
+						end)
+					end
+
+					-- Named ToggleButton inside row so existing auto-toggles find & fire it cleanly
+					local swBtn = mk("TextButton", {
+						Name = "ToggleButton",
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
+						Size = UDim2.new(0, 42, 0, 22),
+						BackgroundColor3 = val and THEME.Green or THEME.Card,
+						Text = "",
+						AutoButtonColor = false,
+					}, row)
+					mk("UICorner", { CornerRadius = UDim.new(1, 0) }, swBtn)
+					local knob = mk("Frame", {
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = val and UDim2.new(1, -20, 0.5, 0) or UDim2.new(0, 2, 0.5, 0),
+						Size = UDim2.new(0, 18, 0, 18),
+						BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+					}, swBtn)
+					mk("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+
+					local optEntry = {
+						type = "toggle",
+						value = val,
+						Page_Name = rawName,
+						Section_Name = secTitle,
+					}
+					local function render(b, fireCb)
+						local nextVal = b == true
+						if nextVal ~= val then
+							state.activeToggleCount = math.max(0, state.activeToggleCount + (nextVal and 1 or -1))
+							islandDot.BackgroundColor3 = state.activeToggleCount > 0 and THEME.Green or THEME.Accent
+						end
+						val = nextVal
+						optEntry.value = val
+						tween(swBtn, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+							BackgroundColor3 = val and THEME.Green or THEME.Card,
+						})
+						tween(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+							Position = val and UDim2.new(1, -20, 0.5, 0) or UDim2.new(0, 2, 0.5, 0),
+						})
+						tLbl.TextColor3 = val and Color3.fromRGB(167, 243, 208) or THEME.Text
+						st.Color = val and THEME.Green or THEME.Stroke
+						st.Transparency = val and 0.4 or 0.5
+						if fireCb and type(cb) == "function" then
+							task.spawn(cb, val)
+						end
+					end
+					if val then
+						state.activeToggleCount = state.activeToggleCount + 1
+						islandDot.BackgroundColor3 = THEME.Green
+						tLbl.TextColor3 = Color3.fromRGB(167, 243, 208)
+						st.Color = THEME.Green
+						st.Transparency = 0.4
+					end
+
+					local rowHit = mk("TextButton", {
+						Size = UDim2.new(1, -46, 1, 0),
+						BackgroundTransparency = 1,
+						Text = "",
+					}, row)
+					swBtn.Activated:Connect(function() render(not val, true) end)
+					rowHit.Activated:Connect(function() render(not val, true) end)
+
+					local ctrl = {}
+					function ctrl.SetStage(a1, a2)
+						render(resolveMethodArg(a1, a2), true)
+					end
+					ctrl.SetValue = ctrl.SetStage
+					ctrl.Set = ctrl.SetStage
+					optEntry.FunctionCreate = ctrl
+
+					registerOption(title, {
+						kind = "toggle",
+						desc = desc,
+						getState = function() return val end,
+						setState = function(b) render(b, true) end,
+						optEntry = optEntry,
+					})
+					return ctrl
+				end
+
+				function SEC.CreateSlider(sCfg, cb)
+					sCfg = type(sCfg) == "table" and sCfg or {}
+					local title = tostring(sCfg.Title or "Slider")
+					local minV = tonumber(sCfg.Min) or 0
+					local maxV = tonumber(sCfg.Max) or 100
+					local precise = sCfg.Precise == true
+					local curV = math.clamp(tonumber(sCfg.Default) or minV, minV, maxV)
+
+					local row = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, row)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 8),
+						PaddingBottom = UDim.new(0, 9),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, row)
+					mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 7) }, row)
+					local topRow = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						LayoutOrder = 1,
+					}, row)
+					mk("TextLabel", {
+						Size = UDim2.new(1, -66, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = title,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+					}, topRow)
+					local valBox = mk("TextBox", {
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
+						Size = UDim2.new(0, 58, 0, 20),
+						BackgroundColor3 = THEME.Card,
+						Font = THEME.FontBold,
+						Text = tostring(curV),
+						TextSize = 11,
+						TextColor3 = THEME.Gold,
+						ClearTextOnFocus = false,
+					}, topRow)
+					mk("UICorner", { CornerRadius = UDim.new(0, 6) }, valBox)
+
+					local track = mk("TextButton", {
+						Size = UDim2.new(1, 0, 0, 8),
+						BackgroundColor3 = THEME.Card,
+						Text = "",
+						AutoButtonColor = false,
+						LayoutOrder = 2,
+					}, row)
+					mk("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
+					local fill = mk("Frame", {
+						Size = UDim2.new(maxV > minV and ((curV - minV) / (maxV - minV)) or 0, 0, 1, 0),
+						BackgroundColor3 = THEME.Accent,
+					}, track)
+					mk("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
+
+					local optEntry = {
+						type = "slider",
+						min = minV,
+						max = maxV,
+						step = precise and 0.1 or 1,
+						value = curV,
+						Page_Name = rawName,
+						Section_Name = secTitle,
+					}
+					local function applySlider(v, fireCb)
+						local n = tonumber(v)
+						if not n then return end
+						n = math.clamp(n, minV, maxV)
+						if not precise then
+							n = math.floor(n + 0.5)
+						else
+							n = math.floor(n * 10 + 0.5) / 10
+						end
+						curV = n
+						optEntry.value = curV
+						valBox.Text = tostring(curV)
+						local frac = (maxV > minV) and ((curV - minV) / (maxV - minV)) or 0
+						fill.Size = UDim2.new(frac, 0, 1, 0)
+						if fireCb and type(cb) == "function" then
+							task.spawn(cb, curV)
+						end
+					end
+
+					local slideInp = nil
+					local function slideAt(px)
+						local w = math.max(1, track.AbsoluteSize.X)
+						local frac = math.clamp((px - track.AbsolutePosition.X) / w, 0, 1)
+						applySlider(minV + (maxV - minV) * frac, true)
+					end
+					track.InputBegan:Connect(function(inp)
+						if not slideInp and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+							slideInp = inp
+							slideAt(inp.Position.X)
+						end
+					end)
+					UIS.InputChanged:Connect(function(inp)
+						if slideInp and (inp == slideInp or inp.UserInputType == Enum.UserInputType.MouseMovement) then
+							slideAt(inp.Position.X)
+						end
+					end)
+					UIS.InputEnded:Connect(function(inp)
+						if slideInp and (inp == slideInp or inp.UserInputType == Enum.UserInputType.MouseButton1) then
+							slideInp = nil
+						end
+					end)
+					valBox.FocusLost:Connect(function()
+						local num = tonumber(valBox.Text)
+						if num then applySlider(num, true) else valBox.Text = tostring(curV) end
+					end)
+
+					local ctrl = {}
+					function ctrl.SetValue(a1, a2)
+						applySlider(resolveMethodArg(a1, a2), true)
+					end
+					ctrl.Set = ctrl.SetValue
+					optEntry.FunctionCreate = ctrl
+					registerOption(title, { kind = "slider", optEntry = optEntry })
+					return ctrl
+				end
+
+				function SEC.CreateBox(bCfg, cb)
+					bCfg = type(bCfg) == "table" and bCfg or {}
+					local title = tostring(bCfg.Title or "Input")
+					local cur = bCfg.Default and tostring(bCfg.Default) or ""
+					local row = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, row)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 7),
+						PaddingBottom = UDim.new(0, 8),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, row)
+					mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, row)
+					mk("TextLabel", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = title,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						LayoutOrder = 1,
+					}, row)
+					local box = mk("TextBox", {
+						Size = UDim2.new(1, 0, 0, 28),
+						BackgroundColor3 = THEME.Card,
+						Font = THEME.FontReg,
+						Text = cur,
+						PlaceholderText = tostring(bCfg.Placeholder or "Nhập nội dung..."),
+						PlaceholderColor3 = THEME.Muted,
+						TextSize = 12,
+						TextColor3 = THEME.Text,
+						ClearTextOnFocus = false,
+						LayoutOrder = 2,
+					}, row)
+					mk("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
+					mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, box)
+					local optEntry = {
+						type = "box",
+						value = cur,
+						Page_Name = rawName,
+						Section_Name = secTitle,
+					}
+					box:GetPropertyChangedSignal("Text"):Connect(function()
+						cur = box.Text
+						optEntry.value = cur
+						if type(cb) == "function" then
+							task.spawn(cb, cur)
+						end
+					end)
+					local ctrl = {}
+					function ctrl.SetValue(a1, a2)
+						box.Text = tostring(resolveMethodArg(a1, a2) or "")
+					end
+					ctrl.Set = ctrl.SetValue
+					function ctrl.GetText() return box.Text end
+					optEntry.FunctionCreate = ctrl
+					registerOption(title, { kind = "box", optEntry = optEntry })
+					return ctrl
+				end
+
+				function SEC.CreateBind(kCfg, cb)
+					kCfg = type(kCfg) == "table" and kCfg or {}
+					local title = tostring(kCfg.Title or "Keybind")
+					local bindEntry = { key = kCfg.Key or Enum.KeyCode.LeftControl, cb = cb }
+					table.insert(state.bindings, bindEntry)
+					local row = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, row)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 8),
+						PaddingBottom = UDim.new(0, 8),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, row)
+					mk("TextLabel", {
+						Size = UDim2.new(1, -96, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = title,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+					}, row)
+					local kBtn = mk("TextButton", {
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
+						Size = UDim2.new(0, 88, 0, 22),
+						BackgroundColor3 = THEME.Card,
+						Font = THEME.FontBold,
+						Text = bindEntry.key.Name,
+						TextSize = 11,
+						TextColor3 = THEME.Violet,
+					}, row)
+					mk("UICorner", { CornerRadius = UDim.new(0, 7) }, kBtn)
+					local listening = false
+					kBtn.Activated:Connect(function()
+						if listening then return end
+						listening = true
+						kBtn.Text = "..."
+						local conn
+						conn = UIS.InputBegan:Connect(function(inp)
+							if inp.UserInputType == Enum.UserInputType.Keyboard then
+								bindEntry.key = inp.KeyCode
+								kBtn.Text = inp.KeyCode.Name
+								listening = false
+								conn:Disconnect()
+							end
+						end)
+					end)
+					local ctrl = {}
+					registerOption(title, {
+						kind = "bind",
+						optEntry = { type = "bind", Page_Name = rawName, Section_Name = secTitle, FunctionCreate = ctrl },
+					})
+					return ctrl
+				end
+
+				function SEC.CreateDropdown(dCfg, cb)
+					dCfg = type(dCfg) == "table" and dCfg or {}
+					local title = tostring(dCfg.Title or "Dropdown")
+					local isMulti = dCfg.Selected == true
+					local isOpen = false
+					local listData = type(dCfg.List) == "table" and dCfg.List or {}
+					local selectedSingle = not isMulti and dCfg.Default or nil
+					if type(selectedSingle) == "table" then
+						selectedSingle = (#selectedSingle > 0 and tostring(selectedSingle[1]) or nil)
+					end
+					local multiMap = {}
+
+					local function syncData(rawList, def)
+						multiMap = {}
+						local keys = {}
+						if isMulti then
+							for k, v in pairs(rawList) do
+								if type(k) == "number" then
+									table.insert(keys, tostring(v))
+									multiMap[tostring(v)] = type(def) == "table" and def[tostring(v)] == true or false
+								else
+									table.insert(keys, tostring(k))
+									local dVal = type(def) == "table" and def[k]
+									multiMap[tostring(k)] = (dVal ~= nil) and (dVal == true) or (v == true)
+								end
+							end
+						else
+							for _, v in ipairs(rawList) do
+								table.insert(keys, tostring(v))
+							end
+						end
+						table.sort(keys, function(a, b) return string.lower(a) < string.lower(b) end)
+						return keys
+					end
+					local sortedKeys = syncData(listData, dCfg.Default)
+
+					local wrap = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Row,
+						ClipsDescendants = true,
+						LayoutOrder = nextOrder(),
+					}, secFrame)
+					mk("UICorner", { CornerRadius = UDim.new(0, 10) }, wrap)
+					mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.55 }, wrap)
+					mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0) }, wrap)
+
+					local headBtn = mk("TextButton", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Text = "",
+						AutoButtonColor = false,
+						LayoutOrder = 1,
+					}, wrap)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 9),
+						PaddingBottom = UDim.new(0, 9),
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+					}, headBtn)
+					local titleTxt = mk("TextLabel", {
+						Size = UDim2.new(1, -24, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundTransparency = 1,
+						Font = THEME.FontSemi,
+						Text = title,
+						TextSize = 12,
+						TextWrapped = true,
+						TextColor3 = THEME.Text,
+						TextXAlignment = Enum.TextXAlignment.Left,
+					}, headBtn)
+					local ddChev = makeChevronIcon(headBtn, THEME.Accent, 2, UDim2.new(1, 0, 0.5, 0))
+
+					local panel = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+						BackgroundColor3 = THEME.Card,
+						Visible = false,
+						LayoutOrder = 2,
+					}, wrap)
+					mk("UIPadding", {
+						PaddingTop = UDim.new(0, 6),
+						PaddingBottom = UDim.new(0, 8),
+						PaddingLeft = UDim.new(0, 8),
+						PaddingRight = UDim.new(0, 8),
+					}, panel)
+					mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, panel)
+
+					local filterBox = mk("TextBox", {
+						Size = UDim2.new(1, 0, 0, 26),
+						BackgroundColor3 = THEME.Row,
+						Font = THEME.FontReg,
+						Text = "",
+						PlaceholderText = "Tìm trong danh sách...",
+						PlaceholderColor3 = THEME.Muted,
+						TextSize = 11,
+						TextColor3 = THEME.Text,
+						ClearTextOnFocus = false,
+						LayoutOrder = 1,
+					}, panel)
+					mk("UICorner", { CornerRadius = UDim.new(0, 7) }, filterBox)
+					mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, filterBox)
+
+					local optsWrap = mk("Frame", {
+						Size = UDim2.new(1, 0, 0, 148),
+						BackgroundTransparency = 1,
+						LayoutOrder = 2,
+					}, panel)
+					local optsScroll = mk("ScrollingFrame", {
+						Size = UDim2.new(1, 0, 1, 0),
+						BackgroundTransparency = 1,
+						BorderSizePixel = 0,
+						AutomaticCanvasSize = Enum.AutomaticSize.Y,
+						CanvasSize = UDim2.new(0, 0, 0, 0),
+						ScrollBarThickness = 0,
+					}, optsWrap)
+					local optsLayout = mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }, optsScroll)
+					attachPillScrollbar(optsScroll, false, optsWrap)
+
+					local function updateHeaderLabel()
+						if isMulti then
+							local active = {}
+							for _, k in ipairs(sortedKeys) do
+								if multiMap[k] then table.insert(active, k) end
+							end
+							if #active > 0 then
+								titleTxt.Text = title .. ": " .. table.concat(active, ", ")
+								titleTxt.TextColor3 = Color3.fromRGB(125, 211, 252)
+							else
+								titleTxt.Text = title .. ": Chưa chọn"
+								titleTxt.TextColor3 = THEME.Text
+							end
+						else
+							titleTxt.Text = selectedSingle and (title .. ": " .. tostring(selectedSingle)) or title
+							titleTxt.TextColor3 = selectedSingle and Color3.fromRGB(125, 211, 252) or THEME.Text
+						end
+					end
+
+					local function rebuildOptions()
+						for _, ch in ipairs(optsScroll:GetChildren()) do
+							if ch:IsA("GuiObject") then ch:Destroy() end
+						end
+						local q = filterBox.Text or ""
+						local matchFn = (__BananaText and __BananaText.match) or function(h, s) return string.find(string.lower(h), string.lower(s), 1, true) ~= nil end
+						local shown = 0
+						for idx, k in ipairs(sortedKeys) do
+							if q == "" or matchFn(k, q) then
+								shown = shown + 1
+								local active = isMulti and (multiMap[k] == true) or (selectedSingle == k)
+								local oBtn = mk("TextButton", {
+									Size = UDim2.new(1, 0, 0, 0),
+									AutomaticSize = Enum.AutomaticSize.Y,
+									BackgroundColor3 = active and THEME.AccentSoft or THEME.Row,
+									Font = THEME.FontMed,
+									Text = (active and "*  " or "   ") .. k,
+									TextSize = 11,
+									TextWrapped = true,
+									TextColor3 = active and THEME.Accent or THEME.Text,
+									TextXAlignment = Enum.TextXAlignment.Left,
+									AutoButtonColor = false,
+									LayoutOrder = idx,
+								}, optsScroll)
+								mk("UICorner", { CornerRadius = UDim.new(0, 7) }, oBtn)
+								mk("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10) }, oBtn)
+								oBtn.Activated:Connect(function()
+									if isMulti then
+										multiMap[k] = not multiMap[k]
+										if type(cb) == "function" then
+											task.spawn(cb, k, multiMap[k])
+										end
+										updateHeaderLabel()
+										rebuildOptions()
+									else
+										selectedSingle = k
+										if type(cb) == "function" then
+											task.spawn(cb, k)
+										end
+										isOpen = false
+										panel.Visible = false
+										ddChev.setOpen(false)
+										updateHeaderLabel()
+										rebuildOptions()
+									end
+								end)
+							end
+						end
+						task.defer(function()
+							if optsWrap.Parent then
+								optsWrap.Size = UDim2.new(1, 0, 0, math.clamp(optsLayout.AbsoluteContentSize.Y + 4, 32, 160))
+								fitWindowToActiveTab()
+							end
+						end)
+					end
+
+					updateHeaderLabel()
+					headBtn.Activated:Connect(function()
+						isOpen = not isOpen
+						panel.Visible = isOpen
+						ddChev.setOpen(isOpen)
+						if isOpen then
+							rebuildOptions()
+						else
+							task.defer(fitWindowToActiveTab)
+						end
+					end)
+					filterBox:GetPropertyChangedSignal("Text"):Connect(rebuildOptions)
+
+					local optEntry = {
+						type = "dropdown",
+						value = isMulti and multiMap or selectedSingle,
+						Page_Name = rawName,
+						Section_Name = secTitle,
+					}
+					local ctrl = {}
+					function ctrl.GetNewList(a1, a2)
+						local newList = resolveMethodArg(a1, a2)
+						if type(newList) == "table" then
+							sortedKeys = syncData(newList, isMulti and multiMap or selectedSingle)
+							updateHeaderLabel()
+							if isOpen then rebuildOptions() end
+						end
+					end
+					ctrl.Refresh = ctrl.GetNewList
+					function ctrl.SetValue(a1, a2)
+						local v = resolveMethodArg(a1, a2)
+						if isMulti and type(v) == "table" then
+							for k, bVal in pairs(v) do
+								multiMap[tostring(k)] = bVal == true
+								if type(cb) == "function" then task.spawn(cb, tostring(k), bVal == true) end
+							end
+						elseif not isMulti and v ~= nil then
+							selectedSingle = tostring(v)
+							if type(cb) == "function" then task.spawn(cb, selectedSingle) end
+						end
+						updateHeaderLabel()
+						if isOpen then rebuildOptions() end
+					end
+					ctrl.SetStage = ctrl.SetValue
+					optEntry.FunctionCreate = ctrl
+					registerOption(title, { kind = "dropdown", optEntry = optEntry })
+					return ctrl
+				end
+
+				return SEC
+			end
+			return PAGE
+		end
+
+		return MAIN
 	end
 
-	if not A then
-		warn("[Banana Delta Error] " .. tostring(uiErrMsg))
-		getgenv().__BananaStartingJob = nil
-		getgenv().__BananaActiveJob = nil
-		getgenv().__BananaStartTick = nil
-		pcall(function()
-			local root = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
-			if root then
-				local old = root:FindFirstChild("__BananaErrorBanner")
-				if old then old:Destroy() end
-				local sg = Instance.new("ScreenGui")
-				sg.Name = "__BananaErrorBanner"
-				sg.ResetOnSpawn = false
-				sg.IgnoreGuiInset = true
-				sg.DisplayOrder = 999999
-				sg.Parent = root
-				local lbl = Instance.new("TextButton")
-				lbl.Size = UDim2.new(0, 340, 0, 80)
-				lbl.Position = UDim2.new(0.5, -170, 0.12, 0)
-				lbl.BackgroundColor3 = Color3.fromRGB(28, 22, 26)
-				lbl.TextColor3 = Color3.fromRGB(255, 195, 95)
-				lbl.TextWrapped = true
-				lbl.TextSize = 13
-				lbl.Text = "[Banana Delta] Loi nap Menu:\n" .. tostring(uiErrMsg) .. "\n(Cham de dong)"
-				lbl.Parent = sg
-				lbl.Activated:Connect(function() sg:Destroy() end)
-			end
-		end)
-		A = uiStub()
-	end
-end
+	return LIB
+end)()
 getgenv().__BananaNotify = function(msg)
 	pcall(function()
-		A.CreateNoti({ Title = "Banana Cat Hub", Desc = tostring(msg), ShowTime = 6 })
+		A.CreateNoti({ Title = "Apple Dog Hub", Desc = tostring(msg), ShowTime = 6 })
 	end)
 end
 do
-	local _cgBefore = {}
-	pcall(function()
-		for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
-			for _, v in ipairs(cg:GetChildren()) do
-				_cgBefore[v] = true
-			end
-		end
-	end)
-	local _rawMain = nil
-	local okM, resM = __BananaCallWithCoreGui(A.CreateMain, { Title = "Blox Fruit", Desc = " - Blox Fruit " })
-	if okM and type(resM) == "table" then
-		_rawMain = resM
-	else
-		warn("[Banana Delta Error] CreateMain failed: " .. tostring(resM))
-		pcall(function()
-			local root = (__BananaGetGuiRoot and __BananaGetGuiRoot()) or game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
-			if root then
-				local sg = Instance.new("ScreenGui")
-				sg.Name = "__BananaErrorBanner"
-				sg.ResetOnSpawn = false
-				sg.IgnoreGuiInset = true
-				sg.DisplayOrder = 999999
-				sg.Parent = root
-				local lbl = Instance.new("TextButton")
-				lbl.Size = UDim2.new(0, 340, 0, 80)
-				lbl.Position = UDim2.new(0.5, -170, 0.12, 0)
-				lbl.BackgroundColor3 = Color3.fromRGB(28, 22, 26)
-				lbl.TextColor3 = Color3.fromRGB(255, 195, 95)
-				lbl.TextWrapped = true
-				lbl.TextSize = 13
-				lbl.Text = "[Banana Delta] Loi CreateMain:\n" .. tostring(resM) .. "\n(Cham de dong)"
-				lbl.Parent = sg
-				lbl.Activated:Connect(function() sg:Destroy() end)
-			end
-		end)
-		_rawMain = uiStub()
-	end
+	local _rawMain = A.CreateMain({ Title = "Apple Dog Hub", Desc = "Blox Fruit" })
 	Main = guardUI(_rawMain, "Main")
 	pcall(function()
-		for _, cg in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
-			for _, v in ipairs(cg:GetChildren()) do
-				if v:IsA("ScreenGui") and not _cgBefore[v] then
-					getgenv().__BananaMenuGui = v
-					break
-				end
-			end
-			if getgenv().__BananaMenuGui then break end
-		end
-		if not getgenv().__BananaMenuGui and __BananaFindMenuGui then
-			__BananaFindMenuGui()
-		end
 		if getgenv().__BananaHotkeyConn then
 			getgenv().__BananaHotkeyConn:Disconnect()
 		end
@@ -1750,9 +4423,8 @@ do
 				return
 			end
 			if inp.KeyCode == getgenv().__BananaMenuKey or inp.KeyCode == Enum.KeyCode.Insert then
-				local gui = __BananaFindMenuGui and __BananaFindMenuGui() or getgenv().__BananaMenuGui
-				if gui and gui.Parent then
-					gui.Enabled = not gui.Enabled
+				if type(getgenv().__AppleDogToggleIsland) == "function" then
+					getgenv().__AppleDogToggleIsland()
 				end
 			end
 		end)
@@ -41109,6 +43781,24 @@ MISCPVPSection.CreateToggle(
 )
 SettingPage = Main.CreatePage({ Page_Name = "Setting", Page_Title = "Setting Tab" })
 a = SettingPage.CreateSection("Settings")
+do
+	local _menuLang = (Settings["Menu Language"] == "English" or Settings["Menu Language"] == "Tiếng Việt")
+		and Settings["Menu Language"]
+		or "Tiếng Việt"
+	a.CreateDropdown({
+		Title = "Menu Language",
+		List = { "Tiếng Việt", "English" },
+		Default = _menuLang,
+	}, function(langVal)
+		SaveSettings("Menu Language", langVal)
+		if TopiTranslator and TopiTranslator.SetMenuLanguage then
+			TopiTranslator.SetMenuLanguage(langVal)
+		end
+	end)
+	if TopiTranslator and TopiTranslator.SetMenuLanguage then
+		TopiTranslator.SetMenuLanguage(_menuLang)
+	end
+end
 a.CreateToggle({ Title = "White Screen", Desc = nil, Default = Settings["White Screen"] or false }, function(b)
 	if not b then
 		game:GetService("RunService"):Set3dRenderingEnabled(true)
@@ -41348,16 +44038,8 @@ a.CreateButton({ Title = "Copy Config" }, function()
 	A.CreateNoti({ Title = "Banana Cat Hub", Desc = "Successfully Copy Config", ShowTime = 5 })
 end)
 a.CreateBind({ Title = "Toggle GUI", Key = Enum.KeyCode.LeftControl }, function()
-	if getgenv().UIToggled == nil then
-		getgenv().UIToggled = true
-	end
-	getgenv().UIToggled = not getgenv().UIToggled
-	for _, root in ipairs(__BananaGetAllGuiRoots and __BananaGetAllGuiRoots() or {}) do
-		for _, T in ipairs(root:GetChildren()) do
-			if T:IsA("ScreenGui") and (T.Name == "Nousigi Hub GUI" or T == getgenv().__BananaMenuGui) then
-				T.Enabled = getgenv().UIToggled
-			end
-		end
+	if type(getgenv().__AppleDogToggleIsland) == "function" then
+		getgenv().__AppleDogToggleIsland()
 	end
 end)
 spawn(function()
@@ -41745,3 +44427,43 @@ do
 										if (t.Character.HumanoidRootPart.Position - castleCF.Position).Magnitude <= 120 then
 											break
 										end
+										toTarget(castleCF)
+										task.wait(0.2)
+									end
+								end
+							end
+							getgenv().__AwakenDoneForThisRaid = true
+							getgenv().__AutoAwakeningBusy = false
+							getgenv().__AwakenStartAt = nil
+						end)
+					else
+						getgenv().__AutoAwakeningBusy = false
+						getgenv().__AwakenStartAt = nil
+					end
+				end
+				if Settings["Auto Buy Legendary Sword"] then
+					L.Remotes.CommF_:InvokeServer("LegendarySwordDealer", "2")
+					if Settings["Hop Server [ Haki color or Legendary Sword]"] and CheckSwordLegendary then
+						local b = CheckSwordLegendary()
+						if b then
+							SpecialHop(b)
+						else
+							A.CreateNoti({ Title = "Banana Cat Hub", Desc = "Full Sword Legendary", ShowTime = 5 })
+						end
+					end
+				end
+				if Settings["Auto Buy Haki Color"] then
+					L.Remotes.CommF_:InvokeServer("ColorsDealer", "2")
+					if Settings["Hop Server [ Haki color or Legendary Sword]"] then
+						HopServer()
+					end
+				end
+			end)
+			if T then
+				print(T)
+			end
+		end
+	end)
+end
+getgenv().__BF_LOADED = game.JobId
+getgenv().__BananaStartingJob = nil
