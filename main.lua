@@ -844,11 +844,51 @@ local function readText(inst)
 	end
 	return nil
 end
+local function isQuestProgressDone(txt)
+	if type(txt) ~= "string" then
+		return false
+	end
+	local done, total = txt:match("%((%d+)%s*/%s*(%d+)%)")
+	if not done then
+		done, total = txt:match("(%d+)%s*/%s*(%d+)")
+	end
+	done, total = tonumber(done), tonumber(total)
+	if done and total and total > 0 and done >= total then
+		return true
+	end
+	return false
+end
 function GetQuestTitle()
 	local lp = game:GetService("Players").LocalPlayer
 	local pg = lp and lp:FindFirstChild("PlayerGui")
 	if not pg then
 		return nil
+	end
+	-- New Blox Fruits HUD (v31+): PlayerGui.HUDRoot.Root.HUD.CoreSafeArea.QuestWindow
+	local hud = pg:FindFirstChild("HUDRoot")
+	local hRoot = hud and hud:FindFirstChild("Root")
+	local hHud = hRoot and hRoot:FindFirstChild("HUD")
+	local safe = hHud and hHud:FindFirstChild("CoreSafeArea")
+	local qw = safe and safe:FindFirstChild("QuestWindow")
+	if qw and qw.Visible then
+		local t1 = readText(qw:FindFirstChild("Title_1"))
+		if t1 then
+			if isQuestProgressDone(t1) then
+				return nil
+			end
+			return t1
+		end
+		for _, ch in ipairs(qw:GetChildren()) do
+			if ch.Name:match("^Title_") then
+				local tx = readText(ch)
+				if tx then
+					if isQuestProgressDone(tx) then
+						return nil
+					end
+					return tx
+				end
+			end
+		end
 	end
 	local main = pg:FindFirstChild("Main") or pg:FindFirstChild("Main (minimal)")
 	local q = main and main:FindFirstChild("Quest")
@@ -857,6 +897,9 @@ function GetQuestTitle()
 		local qt = c and c:FindFirstChild("QuestTitle")
 		local txt = readText(qt and qt:FindFirstChild("Title"))
 		if txt then
+			if isQuestProgressDone(txt) then
+				return nil
+			end
 			return txt
 		end
 	end
@@ -865,7 +908,11 @@ function GetQuestTitle()
 		local on = (tr:IsA("ScreenGui") and tr.Enabled) or (tr:IsA("GuiObject") and tr.Visible)
 		local fr = tr:FindFirstChild("Frame")
 		if on and fr and fr.Visible then
-			return readText(fr:FindFirstChild("header"))
+			local hdr = readText(fr:FindFirstChild("header"))
+			if hdr and isQuestProgressDone(hdr) then
+				return nil
+			end
+			return hdr
 		end
 	end
 	return nil
@@ -873,13 +920,8 @@ end
 local _rawHasQuest = function()
 	return GetQuestTitle() ~= nil
 end
-local _questSeenUntil = 0
 function HasQuest()
-	if _rawHasQuest() then
-		_questSeenUntil = tick() + 1
-		return true
-	end
-	return tick() < _questSeenUntil
+	return _rawHasQuest()
 end
 
 local function collectText(root)
@@ -905,6 +947,17 @@ function GetQuestText()
 		return ""
 	end
 	local parts = {}
+	-- New Blox Fruits HUD (v31+): PlayerGui.HUDRoot.Root.HUD.CoreSafeArea.QuestWindow
+	local hud = pg:FindFirstChild("HUDRoot")
+	local hRoot = hud and hud:FindFirstChild("Root")
+	local hHud = hRoot and hRoot:FindFirstChild("HUD")
+	local safe = hHud and hHud:FindFirstChild("CoreSafeArea")
+	local qw = safe and safe:FindFirstChild("QuestWindow")
+	if qw and qw.Visible then
+		for _, t in ipairs(collectText(qw)) do
+			parts[#parts + 1] = t
+		end
+	end
 	local main = pg:FindFirstChild("Main") or pg:FindFirstChild("Main (minimal)")
 	local q = main and main:FindFirstChild("Quest")
 	if q and q.Visible then
@@ -3574,6 +3627,7 @@ local A = (function()
 			local layR = mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, colR)
 			local singleMode = false
 			local sectionFrames = {}
+			local colPackPending = false
 			local function syncPageColumns()
 				local aw = pageScroll.AbsoluteWindowSize.X
 				local wantSingle = (aw > 0 and aw < 560) or (#sectionFrames <= 1)
@@ -3593,13 +3647,36 @@ local A = (function()
 					colR.Size = UDim2.new(0.5, -5, 0, 0)
 					colR.Position = UDim2.new(0.5, 5, 0, 0)
 					colR.Visible = true
+					-- Balanced shortest-column packing (eliminates empty half in fullscreen)
+					local hL, hR = 0, 0
 					for i, sf in ipairs(sectionFrames) do
-						sf.Parent = ((i % 2 == 1) and colL or colR)
-						sf.LayoutOrder = i
+						local sh = sf.AbsoluteSize.Y
+						if sh < 20 then
+							sh = math.max(1, #sf:GetChildren() - 3) * 44
+						end
+						if hL <= hR then
+							sf.Parent = colL
+							sf.LayoutOrder = i
+							hL = hL + sh + 10
+						else
+							sf.Parent = colR
+							sf.LayoutOrder = i
+							hR = hR + sh + 10
+						end
 					end
 				end
 			end
-			pageScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(syncPageColumns)
+			local function schedulePackColumns()
+				if colPackPending then return end
+				colPackPending = true
+				task.delay(0.08, function()
+					colPackPending = false
+					if pageScroll.Parent then
+						syncPageColumns()
+					end
+				end)
+			end
+			pageScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(schedulePackColumns)
 			local pageLayout = {
 				AbsoluteContentSize = Vector2.new(0, 0),
 			}
@@ -3643,7 +3720,8 @@ local A = (function()
 					LayoutOrder = pageObj.secCount,
 				}, colL)
 				table.insert(sectionFrames, secFrame)
-				task.defer(syncPageColumns)
+				secFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(schedulePackColumns)
+				task.defer(schedulePackColumns)
 				mk("UICorner", { CornerRadius = UDim.new(0, 14) }, secFrame)
 				mk("UIStroke", { Color = THEME.Stroke, Thickness = 1, Transparency = 0.45 }, secFrame)
 				mk("UIPadding", {
@@ -11242,24 +11320,48 @@ function isnetworkowner2(Q)
 	end
 	return true
 end
+function GetBringMobTargetCount()
+	local raw = Settings and Settings["Bring Mob Count"]
+	local count = tonumber(raw)
+	if not count then
+		count = 2
+	end
+	return math.max(1, math.floor(count + 0.5))
+end
 function BringMob(Q)
-	if not Settings["Bring Mob"] then
+	if Settings["Bring Mob"] == false then
 		return
 	end
+	if not Q or not Q.Parent or not Q:FindFirstChild("HumanoidRootPart") or not Q:FindFirstChild("Humanoid") then
+		return
+	end
+	local char = t and t.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not myHrp then
+		return
+	end
+	local targetCount = GetBringMobTargetCount()
+	local isCyborgTransformed = game:GetService("Players").LocalPlayer.Data.Race.Value == "Cyborg"
+		and char:FindFirstChild("RaceTransformed")
+		and char.RaceTransformed.Value
 	if Q and E ~= Q then
 		local spawnPart = DetectPartMobBring(Q.Name, Q, true)
-		if not spawnPart then
-			return
-		end
 		E = Q
-		l = spawnPart.CFrame
-		local d = game:GetService("Players").LocalPlayer.Data.Race.Value == "Cyborg"
-			and (t.Character:FindFirstChild("RaceTransformed"))
-			and t.Character.RaceTransformed.Value
-		if d then
-			l = getcenter(Q.Name)
+		l = (spawnPart and spawnPart.CFrame) or Q.HumanoidRootPart.CFrame
+		if isCyborgTransformed then
+			local centerCf = getcenter(Q.Name)
+			if centerCf then
+				l = centerCf
+			end
 		end
 		DeleteIgnoredMob()
+	end
+	if not l then
+		l = Q.HumanoidRootPart.CFrame
+	end
+	if targetCount <= 1 then
+		sizepart(Q)
+		return
 	end
 	if DaBringMob then
 		delay(0.1, function()
@@ -11267,60 +11369,70 @@ function BringMob(Q)
 		end)
 		return
 	end
-	local d = {}
-	if not Q:FindFirstChild("Ignored") then
-		table.insert(d, Q)
-	end
-	local buddhaFarm = BuddhaFarmOn()
-	local I = buddhaFarm and math.huge or (Settings["Bring Mob Count"] or 2)
-	local _, o = 500 -- [EDIT] Bring Mob Range = 500 (goc: Buddha 500 / Count>2: 350 / con lai: 200)
-	if
-		game:GetService("Players").LocalPlayer.Data.Race.Value == "Cyborg"
-		and (t.Character:FindFirstChild("RaceTransformed"))
-		and t.Character.RaceTransformed.Value
-	then
-		_, o = 500, (buddhaFarm and math.huge or 6) -- [EDIT] Bring Mob Range = 500 (goc: Cyborg 300)
-	else
-		o = I
-	end
-	for I, I in pairs(workspace.Enemies:GetChildren()) do
+	local candidates = {}
+	for _, enemy in pairs(workspace.Enemies:GetChildren()) do
 		if
-			I ~= Q
-			and I.Name == Q.Name
-			and not I:FindFirstChild("Ignored")
-			and (IsMobAlive(I))
-			and (isnetworkowner2(I.HumanoidRootPart))
+			enemy ~= Q
+			and enemy.Name == Q.Name
+			and not enemy:FindFirstChild("Ignored")
+			and IsMobAlive(enemy)
+			and enemy:FindFirstChild("HumanoidRootPart")
+			and isnetworkowner2(enemy.HumanoidRootPart)
 		then
-			if (I.HumanoidRootPart.Position - l.Position).Magnitude <= _ and #d < o then
-				table.insert(d, I)
+			local dist = (enemy.HumanoidRootPart.Position - l.Position).Magnitude
+			if dist <= 500 then
+				table.insert(candidates, { mob = enemy, dist = dist })
 			end
 		end
 	end
+	table.sort(candidates, function(a, b)
+		return a.dist < b.dist
+	end)
+	local d = {}
+	if not Q:FindFirstChild("Ignored") and IsMobAlive(Q) then
+		table.insert(d, Q)
+	end
+	for _, entry in ipairs(candidates) do
+		if #d >= targetCount then
+			break
+		end
+		table.insert(d, entry.mob)
+	end
 	if
 		l
-		and (t.Character.HumanoidRootPart.Position - Q.HumanoidRootPart.Position).Magnitude <= 50
-		and (isnetworkowner2(t.Character.HumanoidRootPart))
+		and (myHrp.Position - Q.HumanoidRootPart.Position).Magnitude <= 85
+		and isnetworkowner2(myHrp)
 		and #d >= 2
 	then
-		for Q, Q in pairs(d) do
-			sizepart(Q)
-			if not isnetworkowner2(Q.HumanoidRootPart) then
-				Q.HumanoidRootPart.CFrame = Q.WorldPivot
-				Instance.new("IntValue", Q).Name = "Ignored"
-				task.wait(0.3)
-			else
-				Q.HumanoidRootPart.CFrame = l * CFrame.new(0, math.random(0, 2), math.random(0, 2))
-				task.spawn(function()
-					local d = Q.Humanoid.Health
-					task.wait(2.2)
-					if Q.Humanoid.Health == d and not Q:FindFirstChild("Ignored") then
-						Q.HumanoidRootPart.CFrame = Q.WorldPivot
-						Instance.new("IntValue", Q).Name = "Ignored"
-						task.wait(0.3)
+		for _, mob in pairs(d) do
+			local hrp = mob:FindFirstChild("HumanoidRootPart")
+			local hum = mob:FindFirstChild("Humanoid")
+			if hrp and hum and hum.Health > 0 then
+				sizepart(mob)
+				if not isnetworkowner2(hrp) then
+					hrp.CFrame = mob.WorldPivot
+					if not mob:FindFirstChild("Ignored") then
+						Instance.new("IntValue", mob).Name = "Ignored"
 					end
-				end)
+				else
+					hrp.CFrame = l * CFrame.new(0, math.random(0, 2), math.random(0, 2))
+					local now = os.clock()
+					local lastWatch = mob:GetAttribute("__BringWatchAt") or 0
+					if now - lastWatch >= 4.5 then
+						mob:SetAttribute("__BringWatchAt", now)
+						task.spawn(function()
+							task.wait(4.5)
+							if mob.Parent and hrp.Parent and hum.Parent and hum.Health > 0 and not mob:FindFirstChild("Ignored") then
+								if not isnetworkowner2(hrp) or (l and (hrp.Position - l.Position).Magnitude > 28) then
+									hrp.CFrame = mob.WorldPivot
+									Instance.new("IntValue", mob).Name = "Ignored"
+								end
+							end
+						end)
+					end
+				end
+				getgenv().DaBringMob = true
 			end
-			getgenv().DaBringMob = true
 		end
 	end
 end
@@ -11676,13 +11788,19 @@ SettingFarmMainSection.CreateToggle(
 	end
 )
 SettingFarmMainSection.CreateSlider(
-	{ Title = "Bring Mob Count", Min = 2, Max = 6, Default = Settings["Bring Mob Count"] or 2, Precise = true },
+	{
+		Title = "Bring Mob Count",
+		Min = 1,
+		Max = 8,
+		Default = math.clamp(math.floor((tonumber(Settings["Bring Mob Count"]) or 2) + 0.5), 1, 8),
+		Precise = false,
+	},
 	function(I)
-		SaveSettings("Bring Mob Count", I)
+		SaveSettings("Bring Mob Count", math.max(1, math.floor((tonumber(I) or 2) + 0.5)))
 	end
 )
 SettingFarmMainSection.CreateToggle(
-	{ Title = "Bring Mob", Desc = nil, Default = Settings["Bring Mob"] or true },
+	{ Title = "Bring Mob", Desc = nil, Default = (Settings["Bring Mob"] ~= false) },
 	function(I)
 		SaveSettings("Bring Mob", I)
 	end
@@ -12357,21 +12475,35 @@ TakeQuestLevel = function()
 			tostring(V and V.QuestName)
 		))
 	end
-	if not V or not V.Pos then
+	if not V or not V.Pos or not V.QuestName or not V.Id then
 		return
 	end
-	local H, B, C =
+	local H, root, hum =
 		typeof(V.Pos) == "CFrame" and V.Pos.Position or V.Pos,
 		t.Character and (t.Character:FindFirstChild("HumanoidRootPart")),
 		t.Character and (t.Character:FindFirstChild("Humanoid"))
-	if not B or not C then
+	if not root or not hum or hum.Health <= 0 then
 		return
 	end
-	if (H - B.Position).Magnitude <= 8 and C.Health > 0 then
-		wait(2)
+	local targetCF = CFrame.new(H) * CFrame.new(0, 4, 2)
+	if (H - root.Position).Magnitude <= 14 then
+		if TweenManager and TweenManager.CancelTweenOnly then
+			TweenManager.CancelTweenOnly()
+		end
+		if (H - root.Position).Magnitude > 8 then
+			root.CFrame = targetCF
+		end
+		getgenv().__LastAcceptedQuestMob = V.Mob
+		getgenv().__LastAcceptedQuestName = tostring(V.QuestName)
+		getgenv().__LastAcceptedQuestId = V.Id
+		getgenv().__LastAcceptedQuestAt = os.clock()
+		E = nil
+		l = nil
+		task.wait(0.25)
 		CommF:InvokeServer("StartQuest", tostring(V.QuestName), V.Id)
+		task.wait(0.45)
 	else
-		toTarget(CFrame.new(H) * CFrame.new(0, 4, 2), true)
+		toTarget(targetCF, true)
 	end
 end
 
@@ -12389,33 +12521,47 @@ function GetCurrentQuestMob()
 		return exact
 	end
 	local text = GetQuestText():lower()
-	if text == "" then
-		return nil
-	end
-	if _questMobCache.text == text then
-		return _questMobCache.mob
-	end
-	local best
-	for _, quest in pairs(H) do
-		if type(quest) == "table" then
-			for _, data in pairs(quest) do
-				if type(data) == "table" and type(data.Task) == "table" then
-					for mobName, count in pairs(data.Task) do
-						if
-							type(mobName) == "string"
-							and count > 1
-							and text:find(mobName:lower(), 1, true)
-							and (not best or #mobName > #best)
-						then
-							best = mobName
+	if text ~= "" then
+		if _questMobCache.text == text and _questMobCache.mob then
+			return _questMobCache.mob
+		end
+		local best
+		for _, quest in pairs(H) do
+			if type(quest) == "table" then
+				for _, data in pairs(quest) do
+					if type(data) == "table" and type(data.Task) == "table" then
+						for mobName, count in pairs(data.Task) do
+							if
+								type(mobName) == "string"
+								and count > 1
+								and text:find(mobName:lower(), 1, true)
+								and (not best or #mobName > #best)
+							then
+								best = mobName
+							end
 						end
 					end
 				end
 			end
 		end
+		if best then
+			_questMobCache.text, _questMobCache.mob = text, best
+			return best
+		end
 	end
-	_questMobCache.text, _questMobCache.mob = text, best
-	return best
+	-- Fallback for non-English (e.g. Vietnamese) Quest UI where QuestText doesn't contain English mob names
+	if HasQuest() then
+		if type(getgenv().__LastAcceptedQuestMob) == "string" and getgenv().__LastAcceptedQuestMob ~= "" then
+			return getgenv().__LastAcceptedQuestMob
+		end
+		if type(GetLevelQuestMob) == "function" then
+			local lvMob = GetLevelQuestMob()
+			if type(lvMob) == "string" and lvMob ~= "" then
+				return lvMob
+			end
+		end
+	end
+	return nil
 end
 
 function DetectPartSpawnMob(V, H)
@@ -13144,8 +13290,13 @@ function FarmMethod()
 			return
 		end
 	end
+	local isQuestFarm = (not Settings["Farm Material"])
+		and ((V == nil) or (Settings["Auto Quest [Katakuri/Bone/Tyrant]"] and t.Data.Level.Value >= C))
+	if not HasQuest() then
+		getgenv().__LastAcceptedQuestMob = nil
+	end
 	if V == nil and HasQuest() then
-		f = GetCurrentQuestMob()
+		f = GetCurrentQuestMob() or getgenv().__LastAcceptedQuestMob or (GetLevelQuestMob and GetLevelQuestMob())
 		if not f then
 			task.wait(0.2)
 			return
@@ -13156,17 +13307,18 @@ function FarmMethod()
 	if getgenv().DebugFarmLevel then
 		print(("[FarmMethod] HasQuest=%s f=%s"):format(tostring(HasQuest()), tostring(f)))
 	end
-	if not HasQuest() and typeof(f) == "string" then
+	if not HasQuest() and (V == nil) and typeof(f) == "string" then
 		TakeQuestLevel()
-	else
-		if
-			Settings["Auto Quest [Katakuri/Bone/Tyrant]"]
-			and t.Data.Level.Value >= C
-			and not HasQuest()
-		then
-			QuestBoneAndkatakuri(H, J)
-			return
-		end
+		return
+	elseif
+		Settings["Auto Quest [Katakuri/Bone/Tyrant]"]
+		and t.Data.Level.Value >= C
+		and not HasQuest()
+	then
+		QuestBoneAndkatakuri(H, J)
+		return
+	end
+	do
 		if not Settings["Farm Material"] and Settings["Select Method Farm"] == "Farm Tyrant of the Skies" then
 			if CheckNameBoss("Tyrant of the Skies") then
 				V = CheckNameBoss("Tyrant of the Skies")
@@ -13310,6 +13462,7 @@ function FarmMethod()
 						toTarget(H.CFrame * CFrame.new(0, 60, 0))
 					until (H.Position - t.Character.HumanoidRootPart.Position).Magnitude <= 100
 						or (DetectMob(f))
+						or (isQuestFarm and not HasQuest())
 						or not IsFarmOn()
 						or not StackFarm
 					wait(1)
@@ -13323,6 +13476,7 @@ function FarmMethod()
 						toTarget(Y.CFrame * CFrame.new(0, 60, 0))
 					until (Y.Position - t.Character.HumanoidRootPart.Position).Magnitude <= 100
 						or (DetectMob(f))
+						or (isQuestFarm and not HasQuest())
 						or not IsFarmOn()
 						or not StackFarm
 					wait(1)
@@ -13347,7 +13501,15 @@ function FarmMethod()
 				else
 					toTarget(V.HumanoidRootPart.CFrame * CFrame.new(7, BuddhaFarmY(), 0))
 				end
-			until not IsMobAlive(V) or not IsFarmOn() or not StackFarm
+			until not IsMobAlive(V) or (isQuestFarm and not HasQuest()) or not IsFarmOn() or not StackFarm
+			if isQuestFarm and not HasQuest() then
+				getgenv().__LastAcceptedQuestMob = nil
+				E = nil
+				l = nil
+				if TweenManager and TweenManager.CancelTweenOnly then
+					TweenManager.CancelTweenOnly()
+				end
+			end
 			if getgenv().QuestTrainer and getgenv().QuestTrainer.CountKillMob then
 				getgenv().QuestTrainer.CountKillMob = getgenv().QuestTrainer.CountKillMob + 1
 			end
@@ -27521,37 +27683,80 @@ function DetectMobRaid()
 	end
 end
 function BringMobNearst(b)
+	if Settings["Bring Mob"] == false then
+		return
+	end
+	if not b or not b:FindFirstChild("HumanoidRootPart") then
+		return
+	end
+	local targetCount = GetBringMobTargetCount()
+	if targetCount <= 1 then
+		sizepart(b)
+		return
+	end
 	if DaBringMob then
 		delay(0.15, function()
 			getgenv().DaBringMob = false
 		end)
 		return
 	end
-	if l and (t.Character.HumanoidRootPart.Position - b.HumanoidRootPart.Position).Magnitude <= 50 then
-		for y, y in pairs(game:GetService("Workspace").Enemies:GetChildren()) do
+	if l and (t.Character.HumanoidRootPart.Position - b.HumanoidRootPart.Position).Magnitude <= 85 then
+		local candidates = {}
+		for _, y in pairs(game:GetService("Workspace").Enemies:GetChildren()) do
 			if
 				y ~= b
 				and not y:FindFirstChild("Ignored")
-				and (IsMobAlive(y))
-				and (isnetworkowner2(y.HumanoidRootPart))
+				and IsMobAlive(y)
+				and y:FindFirstChild("HumanoidRootPart")
+				and isnetworkowner2(y.HumanoidRootPart)
 			then
-				if (y.HumanoidRootPart.Position - l.Position).Magnitude <= 500 then -- [EDIT] Bring Mob Range = 500 (goc: 350)
-					sizepart(y)
-					y.HumanoidRootPart.CFrame = l * CFrame.new(0, math.random(0, 2), math.random(0, 2))
-					getgenv().DaBringMob = true
+				local dist = (y.HumanoidRootPart.Position - l.Position).Magnitude
+				if dist <= 500 then -- [EDIT] Bring Mob Range = 500 (goc: 350)
+					table.insert(candidates, { mob = y, dist = dist })
 				end
 			end
+		end
+		table.sort(candidates, function(a, c)
+			return a.dist < c.dist
+		end)
+		local brought = 1
+		sizepart(b)
+		for _, entry in ipairs(candidates) do
+			if brought >= targetCount then
+				break
+			end
+			local y = entry.mob
+			sizepart(y)
+			y.HumanoidRootPart.CFrame = l * CFrame.new(0, math.random(0, 2), math.random(0, 2))
+			brought = brought + 1
+			getgenv().DaBringMob = true
 		end
 	end
 end
 function BringMobRaid(b)
-	if not Settings["Bring Mob"] then
+	if Settings["Bring Mob"] == false then
 		return
 	end
+	if not b or not b.Parent or not b:FindFirstChild("HumanoidRootPart") or not b:FindFirstChild("Humanoid") then
+		return
+	end
+	local char = t and t.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not myHrp then
+		return
+	end
+	local targetCount = GetBringMobTargetCount()
 	if b and E ~= b then
 		E = b
 		l = b.HumanoidRootPart.CFrame
 		DeleteIgnoredMob()
+	end
+	if not l then
+		l = b.HumanoidRootPart.CFrame
+	end
+	if targetCount <= 1 then
+		sizepart(b)
+		return
 	end
 	if DaBringMob then
 		delay(0.1, function()
@@ -27559,41 +27764,63 @@ function BringMobRaid(b)
 		end)
 		return
 	end
-	local E = {}
-	if not b:FindFirstChild("Ignored") then
-		table.insert(E, b)
-	end
-	for y, y in pairs(game:GetService("Workspace").Enemies:GetChildren()) do
+	local candidates = {}
+	for _, y in pairs(game:GetService("Workspace").Enemies:GetChildren()) do
 		if
 			y ~= b
 			and y.Name == b.Name
 			and not y:FindFirstChild("Ignored")
-			and (IsMobAlive(y))
-			and (isnetworkowner2(y.HumanoidRootPart))
+			and IsMobAlive(y)
+			and y:FindFirstChild("HumanoidRootPart")
+			and isnetworkowner2(y.HumanoidRootPart)
 		then
-			if (y.HumanoidRootPart.Position - l.Position).Magnitude <= 500 and #E < 1 then -- [EDIT] Bring Mob Range = 500 (goc: 200)
-				table.insert(E, y)
+			local dist = (y.HumanoidRootPart.Position - l.Position).Magnitude
+			if dist <= 500 then -- [EDIT] Bring Mob Range = 500 (goc: 200)
+				table.insert(candidates, { mob = y, dist = dist })
 			end
 		end
 	end
+	table.sort(candidates, function(a, c)
+		return a.dist < c.dist
+	end)
+	local raidGroup = {}
+	if not b:FindFirstChild("Ignored") and IsMobAlive(b) then
+		table.insert(raidGroup, b)
+	end
+	for _, entry in ipairs(candidates) do
+		if #raidGroup >= targetCount then
+			break
+		end
+		table.insert(raidGroup, entry.mob)
+	end
 	if
 		l
-		and (t.Character.HumanoidRootPart.Position - b.HumanoidRootPart.Position).Magnitude <= 50
-		and (isnetworkowner2(t.Character.HumanoidRootPart))
+		and (myHrp.Position - b.HumanoidRootPart.Position).Magnitude <= 85
+		and isnetworkowner2(myHrp)
+		and #raidGroup >= 2
 	then
-		for b, b in pairs(E) do
-			sizepart(b)
-			b.HumanoidRootPart.CFrame = l * CFrame.new(0, math.random(0, 2), math.random(0, 2))
-			task.spawn(function()
-				local E = b.Humanoid.Health
-				task.wait(3.5)
-				if b.Humanoid.Health == E and not b:FindFirstChild("Ignored") then
-					b.HumanoidRootPart.CFrame = b.WorldPivot
-					Instance.new("IntValue", b).Name = "Ignored"
-					task.wait(0.3)
+		for _, mob in pairs(raidGroup) do
+			local hrp = mob:FindFirstChild("HumanoidRootPart")
+			local hum = mob:FindFirstChild("Humanoid")
+			if hrp and hum and hum.Health > 0 then
+				sizepart(mob)
+				hrp.CFrame = l * CFrame.new(0, math.random(0, 2), math.random(0, 2))
+				local now = os.clock()
+				local lastWatch = mob:GetAttribute("__BringWatchAt") or 0
+				if now - lastWatch >= 4.5 then
+					mob:SetAttribute("__BringWatchAt", now)
+					task.spawn(function()
+						task.wait(4.5)
+						if mob.Parent and hrp.Parent and hum.Parent and hum.Health > 0 and not mob:FindFirstChild("Ignored") then
+							if not isnetworkowner2(hrp) or (l and (hrp.Position - l.Position).Magnitude > 28) then
+								hrp.CFrame = mob.WorldPivot
+								Instance.new("IntValue", mob).Name = "Ignored"
+							end
+						end
+					end)
 				end
-			end)
-			getgenv().DaBringMob = true
+				getgenv().DaBringMob = true
+			end
 		end
 	end
 end
@@ -30853,7 +31080,10 @@ do
 						task.wait(3)
 					elseif not st.inCrew then
 						-- Don't yank player off an active Sea Event fight just to create crew
-						if getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+						if (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent)
+							or (os.clock() - (getgenv().__LastSeaCombatAt or 0) < 6.5)
+							or (type(DetectSeaEvents) == "function" and DetectSeaEvents())
+						then
 							task.wait(0.5)
 							continue
 						end
@@ -30936,7 +31166,10 @@ do
 						end
 					elseif st.planks < 15 then
 						-- Do NOT interrupt an active Sea Event fight or sailing trip to fly back for planks
-						if getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+						if (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent)
+							or (os.clock() - (getgenv().__LastSeaCombatAt or 0) < 6.5)
+							or (type(DetectSeaEvents) == "function" and DetectSeaEvents())
+						then
 							task.wait(0.4)
 							continue
 						end
@@ -30961,7 +31194,10 @@ do
 						end
 						task.wait(0.15)
 					else
-						if getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent then
+						if (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent)
+							or (os.clock() - (getgenv().__LastSeaCombatAt or 0) < 6.5)
+							or (type(DetectSeaEvents) == "function" and DetectSeaEvents())
+						then
 							task.wait(0.4)
 							continue
 						end
@@ -33024,7 +33260,7 @@ function BuyBoatAndTeleBoat(P)
 	local boatTooFar = Y and IsBoatTooFar(Y, hrpNow.Position)
 	if not Y or wrongDock or boatTooFar then
 		-- Dang co su kien bien o gan hoac vua danh xong trong luc dung Auto Sea Event thi uu tien danh xong moi ve mua thuyen moi
-		local seaCombatGrace = os.clock() - (getgenv().__LastSeaCombatAt or 0) < 2.5
+		local seaCombatGrace = os.clock() - (getgenv().__LastSeaCombatAt or 0) < 6.5
 		if (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and not P and (seaCombatGrace or (getgenv().__FightingSeaEventTarget and getgenv().__FightingSeaEventTarget.Parent) or (type(DetectSeaEvents) == "function" and DetectSeaEvents())) then
 			return
 		end
@@ -34179,8 +34415,8 @@ function AutoSeabeast()
 		getgenv().__LastSeaCombatAt = os.clock()
 		local nextSeaTarget = (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) and DetectSeaEvents() or nil
 		if not nextSeaTarget and (Settings["Auto Sea Event"] or getgenv().__UnlockGalleonFarmingValor) then
-			for _ = 1, 8 do
-				task.wait(0.05)
+			for _ = 1, 15 do
+				task.wait(0.1)
 				nextSeaTarget = DetectSeaEvents()
 				if nextSeaTarget then break end
 			end
